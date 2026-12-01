@@ -49,6 +49,12 @@ Tijdens ontwikkeling worden alleen de Quickshell-mappen naar
 `~/.config/quickshell/` gesymlinkt (zie `scripts/dev-link.sh`). De overige
 configs worden pas in stap 11 geïnstalleerd.
 
+Quickshell 0.3.2 staat geen imports toe buiten de config-root
+(`qs-blackhole`). Daarom bevat `bar/` de relatieve symlink `lib -> ../lib` en
+importeert `bar/shell.qml` die map als `"lib"`. Zo blijft de gedeelde map
+binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
+`quickshell -c simter-bar`.
+
 ## 3. QML-componenten
 
 ### Instappunt en balk

@@ -1,12 +1,10 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-01
-Status: **stap 0 en 1 opnieuw uitgevoerd** na een rollback van `/`; alle
-pakketten zijn weer aanwezig. De eerste NVIDIA-poging gaf een zwart scherm:
-`nvidia_drm.fbdev=1` veroorzaakt een kernel-oops op deze driver/kernel.
-Volgende actie: `sudo ./scripts/enable-nvidia-modeset.sh` draaien (alleen
-`nvidia_drm.modeset=1`), rebooten, `modeset=Y`/`fbdev=N` controleren, daarna
-stap 2 (QML-fundament). Stap 2 kan ook vóór de reboot op X11.
+Status: **stap 0, 1 en 2 klaar**. Stap 2 (QML-fundament) is op X11 getest in
+testmodus: de balk verschijnt op 150% schaal zonder de LXQt-sessie te
+verschuiven. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
+`fbdev=N`). Volgende actie: stap 3 (balklayout, klok en werkbladen).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -48,7 +46,7 @@ stap 2 (QML-fundament). Stap 2 kan ook vóór de reboot op X11.
 | --- | --- | --- |
 | 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
 | 1 | **klaar** (modeset-fix wacht op reboot) | Pakketten en NVIDIA controleren |
-| 2 | open | QML-fundament: thema, config, UI-bouwstenen |
+| 2 | **klaar** | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | open | Balklayout, klok en werkbladen |
 | 4 | open | System tray en Bluetooth |
 | 5 | open | Weer Eindhoven en updatetracker |
@@ -187,6 +185,41 @@ UI-bouwstenen.
 - **Test:** `quickshell -p config/quickshell/bar` op X11; één screenshot;
   geen QML-fouten.
 - **Klaar wanneer:** de lege balk zichtbaar is op 150% schaal.
+
+**Uitgevoerd 2026-12-01:**
+
+- Bestanden aangemaakt: `lib/Theme.qml`, `lib/Config.qml`, `lib/Divider.qml`,
+  `lib/IconButton.qml`, `lib/PopupBase.qml`, `lib/qmldir`, `bar/Module.qml`
+  en `bar/shell.qml`.
+- `Theme.qml` bevat alle kleurrollen uit `docs/architecture.md`, helpers
+  `alpha`/`darken`/`lighten`, layoutconstanten en leest optioneel
+  `~/.config/simterlinux/palette.json`; zonder palet geldt het statische
+  donkere palet.
+- `Config.qml` leest/schrijft `~/.config/simterlinux/settings.json`, vult
+  ontbrekende sleutels met de defaults uit de architectuur, valideert
+  getallen en heeft `set("bar.height", …)` voor de latere instellingenwidget.
+  Schrijven maakt de configmap zo nodig aan. Getest: bestand wordt aangemaakt
+  met de defaults; `loaded` wordt daarna `true` en een tweede wijziging komt
+  direct door.
+- `Module`, `Divider`, `IconButton` en `PopupBase` zijn minimale bouwstenen;
+  `PopupBase` ankert aan een balkitem, sluit op Escape of focusverlies en
+  houdt via `exclusiveGroup.currentPopup` één popup tegelijk open.
+- **Importbeperking Quickshell 0.3.2:** imports buiten de config-root worden
+  geblokkeerd (`qs-blackhole`). Daarom staat in `bar/` de relatieve symlink
+  `lib -> ../lib`; `shell.qml` importeert die als `"lib"`. Zowel
+  `quickshell -p config/quickshell/bar` als `quickshell -c simter-bar`
+  (na `scripts/dev-link.sh`) werkt daarmee.
+- `scripts/dev-link.sh` voor het eerst echt uitgevoerd: `simter-bar` en `lib`
+  zijn naar `~/.config/quickshell/` gekoppeld; de LXQt-panelconfig en de
+  Bluetooth-map zijn niet aangeraakt.
+- **Test:** `SIMTER_TEST=1 quickshell -p config/quickshell/bar` en
+  `SIMTER_TEST=1 quickshell -c simter-bar`: `Configuration Loaded`, geen
+  QML-fouten. Het paneelvenster meet 3840×75 px: 50 logische px
+  (34 balk + 2×8 marge) × 1,5 schaal. In testmodus is `exclusiveZone` 0, dus
+  de LXQt-panel bleef onderaan staan. Screenshot (tijdelijk):
+  `/tmp/opencode/stap2-balk.png`.
+- **Klaar wanneer:** gehaald — de lege donkere balk met plaatsaanduiding is
+  zichtbaar op 150% schaal.
 
 ### Stap 3 — Balklayout, klok en werkbladen
 **Resultaat:** links/midden/rechts-indeling, klok en 10 werkbladen met
@@ -359,3 +392,7 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   opnieuw uitgevoerd (24/24 pakketten). Analyse in `docs/nvidia-status.md`;
   veilige fix `scripts/enable-nvidia-modeset.sh` toegevoegd (alleen
   `nvidia_drm.modeset=1`, dry-run getest). Fix nog niet toegepast.
+- 2026-12-01: stap 2 afgerond. QML-fundament in `config/quickshell/lib` en
+  `config/quickshell/bar`; `bar/lib`-symlink voor de importbeperking van
+  Quickshell 0.3.2; testmodus op X11 gecontroleerd (3840×75 px, geen
+  QML-fouten, LXQt ongewijzigd); `scripts/dev-link.sh` echt uitgevoerd.

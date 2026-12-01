@@ -1,0 +1,5 @@
+singleton Theme 1.0 Theme.qml
+singleton Config 1.0 Config.qml
+Divider 1.0 Divider.qml
+IconButton 1.0 IconButton.qml
+PopupBase 1.0 PopupBase.qml
