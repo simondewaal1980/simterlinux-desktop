@@ -1,9 +1,9 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-01
-Status: **stap 0 deels uitgevoerd** — alleen dit bestand is aangemaakt.
-Volgende actie: rest van stap 0 uitvoeren (back-ups, Git, mappenstructuur,
-`docs/architecture.md`, `scripts/dev-link.sh`, `.gitignore`, commit).
+Status: **stap 0 klaar** — veilige basis staat (back-ups, Git, mappen, docs).
+Volgende actie: stap 1 — pakketten en NVIDIA controleren; de gebruiker voert
+het installatiescript met sudo uit.
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -43,7 +43,7 @@ Volgende actie: rest van stap 0 uitvoeren (back-ups, Git, mappenstructuur,
 
 | Stap | Status | Onderwerp |
 | --- | --- | --- |
-| 0 | **bezig** | Veilige basis, back-ups, Git, mappen, dev-links |
+| 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
 | 1 | open | Pakketten en NVIDIA controleren |
 | 2 | open | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | open | Balklayout, klok en werkbladen |
@@ -60,13 +60,14 @@ Volgende actie: rest van stap 0 uitvoeren (back-ups, Git, mappenstructuur,
 ## Stap 0 — checklist
 
 - [x] `PROGRESS.md` aangemaakt.
-- [ ] Back-up maken van:
-  - `~/.config/lxqt/`
-  - `~/.config/quickshell/bluetooth/`
-  - `~/.config/autostart/quickshell-bluetooth.desktop`
-  - `~/.config/pcmanfm-qt/lxqt/settings.conf`
-- [ ] `git init` in `/home/simon/projecten/Simterlinux`.
-- [ ] Mappenstructuur aanmaken:
+- [x] Back-up gemaakt in `~/.config/simterlinux/backup-2026-12-01/`:
+  - `~/.config/lxqt/` (inclusief `panel.conf` en `panel.conf.bak-bluetooth`);
+  - `~/.config/quickshell/bluetooth/`;
+  - `~/.config/autostart/quickshell-bluetooth.desktop`;
+  - `~/.config/pcmanfm-qt/lxqt/settings.conf`.
+- [x] `git init` in `/home/simon/projecten/Simterlinux` (branch `main`,
+  repo-lokale identiteit `Simon <simon@localhost>`).
+- [x] Mappenstructuur aangemaakt:
   - `config/quickshell/bar/`
   - `config/quickshell/lib/`
   - `config/quickshell/bluetooth/`
@@ -76,19 +77,22 @@ Volgende actie: rest van stap 0 uitvoeren (back-ups, Git, mappenstructuur,
   - `config/gtk-3.0/`
   - `scripts/`
   - `docs/`
-- [ ] `docs/architecture.md` schrijven met:
+  - (lege mappen bevatten een `.gitkeep`)
+- [x] `docs/architecture.md` geschreven met:
   - QML-componenten en hun verantwoordelijkheden;
   - `Theme`-kleurrollen;
   - `Config`-sleutels;
   - backend-interface voor Hyprland en BSPWM;
   - paden van generated bestanden.
-- [ ] `scripts/dev-link.sh` maken:
-  - linkt alleen nieuwe Quickshell-mappen naar `~/.config`;
-  - raakt de LXQt-panelconfig niet aan;
-  - maakt eerst een back-up van bestaande doelen.
-- [ ] `.gitignore` maken voor logs, caches en back-ups.
-- [ ] `git add -A && git commit -m "stap 0: veilige basis"`.
-- [ ] Status in dit bestand bijwerken.
+- [x] `scripts/dev-link.sh` gemaakt:
+  - linkt alleen nieuwe Quickshell-mappen (`simter-bar`, `lib`) naar
+    `~/.config`;
+  - raakt de LXQt-panelconfig en `~/.config/quickshell/bluetooth` niet aan;
+  - maakt eerst een back-up van bestaande doelen;
+  - `--dry-run` getest; echte links volgen bij de test van stap 2.
+- [x] `.gitignore` gemaakt voor logs, caches en back-ups.
+- [x] `git add -A && git commit -m "stap 0: veilige basis"` → `0d08e5b`.
+- [x] Status in dit bestand bijgewerkt.
 
 **Klaar wanneer:** de back-ups bestaan, het Git-project werkt, de mappen er
 staan en de actieve LXQt-sessie ongewijzigd draait.
@@ -295,3 +299,7 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
 ## Wijzigingen
 
 - 2026-12-01: `PROGRESS.md` aangemaakt; stap 0 gestart.
+- 2026-12-01: stap 0 afgerond. Back-ups in
+  `~/.config/simterlinux/backup-2026-12-01/`; Git-repo gestart; mappenstructuur,
+  `docs/architecture.md`, `scripts/dev-link.sh` en `.gitignore` toegevoegd;
+  commit `0d08e5b` — “stap 0: veilige basis”. LXQt-config ongewijzigd.
