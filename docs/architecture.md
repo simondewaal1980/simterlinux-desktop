@@ -50,10 +50,10 @@ Tijdens ontwikkeling worden alleen de Quickshell-mappen naar
 configs worden pas in stap 11 geïnstalleerd.
 
 Quickshell 0.3.2 staat geen imports toe buiten de config-root
-(`qs-blackhole`). Daarom bevat `bar/` de relatieve symlink `lib -> ../lib` en
-importeert `bar/shell.qml` die map als `"lib"`. Zo blijft de gedeelde map
+(`qs-blackhole`). Daarom bevatten `bar/` en `bluetooth/` de relatieve symlink
+`lib -> ../lib` en importeren ze die map als `"lib"`. Zo blijft de gedeelde map
 binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
-`quickshell -c simter-bar`.
+`quickshell -c simter-bar` en de losse Bluetooth-widget.
 
 ## 3. QML-componenten
 
@@ -66,7 +66,7 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | `bar/Module.qml` | Container voor een widgetgroep: padding, hover-achtergrond, klikafhandeling. |
 | `lib/Divider.qml` | Dunne scheidingslijn tussen widgetgroepen. |
 | `lib/IconButton.qml` | Icoonknop met hover-, actief- en tooltipstatus. |
-| `lib/PopupBase.qml` | Basis voor popups: ankert aan een balkitem, sluit op Escape/klik buiten, één popup tegelijk. Op X11 blijkt `PopupWindow` geen toetsenbordfocus te krijgen; herziening volgt bij stap 4. |
+| `lib/PopupBase.qml` | Basis voor popups: focusbare `PanelWindow` die onder het balkitem ankert, sluit op Escape/focusverlies en één popup tegelijk openhoudt. Op X11 bleek `PopupWindow` geen toetsenbordfocus te krijgen; sinds stap 4 is dit een `PanelWindow`. |
 
 ### Widgets
 
@@ -74,7 +74,7 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | --- | --- |
 | `bar/Clock.qml` | Tijd en datum; een kalenderpopup volgt bij de popup-herziening. |
 | `bar/Workspaces.qml` | Tien werkbladen; gebruikt de actieve backend. |
-| `bar/Tray.qml` | System tray via SNI (`Quickshell.Services.SystemTray`). |
+| `bar/Tray.qml` | System tray via SNI (`Quickshell.Services.SystemTray`), met activeren, menu en scrollen. |
 | `bar/Weather.qml` | Compact weer voor Eindhoven; Open-Meteo met cache. |
 | `bar/Updates.qml` | Aantal apt-updates en security-updates; popup met pakketlijst. |
 | `bar/Volume.qml` | PipeWire-volume via `Quickshell.Services.Pipewire`, fallback `wpctl`. |
@@ -89,7 +89,7 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | `lib/Theme.qml` | Singleton met kleurrollen, afstanden, radius en typografie. Leest `palette.json`, valt terug op het statische donkere palet. |
 | `lib/Config.qml` | Singleton die `settings.json` leest/schrijft, waarden valideert en wijzigingen signaleert. |
 | `lib/Palette.qml` | Leidt met `ColorQuantizer` een palet af uit de wallpaper en schrijft `palette.json`. |
-| `lib/BluetoothPopup.qml` | Gedeelde versie van de bestaande Bluetooth-widget, gebruikt door de balk. |
+| `lib/BluetoothPopup.qml` | Gedeelde versie van de bestaande Bluetooth-widget, gebruikt door de balk én de losse LXQt-host. |
 
 ### Backends
 

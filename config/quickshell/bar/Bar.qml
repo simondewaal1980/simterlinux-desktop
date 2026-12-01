@@ -2,7 +2,7 @@
 //
 // Links   werkbladen
 // Midden  klok met datum
-// Rechts  plaatsaanduiding; hier komen in stap 4–6 tray, weer, volume enz.
+// Rechts  tray en Bluetooth; hier komen in stap 5–6 weer, volume enz.
 //
 // In testmodus (SIMTER_TEST=1) reserveert het paneel geen ruimte, zodat de
 // LXQt-panel en de bestaande sessie niet verspringen.
@@ -89,19 +89,64 @@ PanelWindow {
     }
 
     Module {
-        id: brandGroup
+        id: statusGroup
         anchors.right: surface.right
         anchors.rightMargin: Lib.Theme.spacingSmall
         anchors.verticalCenter: surface.verticalCenter
-        padding: Lib.Theme.spacing
+        padding: Lib.Theme.spacingSmall
 
         interactive: false
 
-        Text {
-            text: "Simterlinux"
-            color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.8)
-            font.pixelSize: Lib.Theme.fontSizeSmall
-            font.letterSpacing: 0.5
+        Row {
+            spacing: Lib.Theme.spacingSmall
+
+            Tray {
+                id: tray
+            }
+
+            Module {
+                id: bluetoothGroup
+                padding: Lib.Theme.spacingSmall
+                visible: Lib.Config.bar.widgets.bluetooth
+
+                Lib.IconButton {
+                    id: bluetoothButton
+                    icon: bluetoothPopup.barIcon
+                    tooltip: bluetoothPopup.barTooltip
+                    active: bluetoothPopup.visible
+                    onClicked: bluetoothPopup.toggle(bluetoothButton)
+                }
+            }
+
+            Lib.Divider {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: tray.visible || bluetoothGroup.visible
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Simterlinux"
+                color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.8)
+                font.pixelSize: Lib.Theme.fontSizeSmall
+                font.letterSpacing: 0.5
+            }
         }
+    }
+
+    // Gedeelde Bluetooth-popup; de knop hierboven opent hem.
+    Lib.BluetoothPopup {
+        id: bluetoothPopup
+    }
+
+    function toggleBluetooth() {
+        bluetoothPopup.toggle(bluetoothButton);
+    }
+
+    function toggleBluetoothScan() {
+        bluetoothPopup.toggleScan();
+    }
+
+    function closePopups() {
+        bluetoothPopup.close();
     }
 }

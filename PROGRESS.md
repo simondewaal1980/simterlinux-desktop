@@ -1,11 +1,12 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-01
-Status: **stap 0, 1, 2 en 3 klaar**. Stap 2 (QML-fundament) en stap 3
-(balklayout, klok, werkbladen) zijn op X11 in testmodus getest: de balk
-verschijnt op 150% schaal, de klok loopt en de WM-backends laden zonder
-QML-fouten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
-`fbdev=N`). Volgende actie: stap 4 (system tray en Bluetooth).
+Status: **stap 0, 1, 2, 3 en 4 klaar**. Stap 2 (QML-fundament), stap 3
+(balklayout, klok, werkbladen) en stap 4 (tray en Bluetooth) zijn op X11 in
+testmodus getest: de balk verschijnt, de klok loopt, de SNI-tray toont de
+beschikbare iconen en de gedeelde Bluetooth-popup opent, scant en toont
+apparaten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
+`fbdev=N`). Volgende actie: stap 5 (weer Eindhoven en updatetracker).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -35,8 +36,9 @@ QML-fouten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
 - Quickshell 0.3.2 lokaal in `~/.local/opt/quickshell`; modules voor X11,
   Wayland, Hyprland, SystemTray, UPower, ColorQuantizer en FileView zijn
   beschikbaar.
-- Bestaande Bluetooth-popup: `~/.config/quickshell/bluetooth/`; deze blijft
-  voor LXQt werken en wordt hergebruikt in de balk.
+- Bestaande Bluetooth-popup: `~/.config/quickshell/bluetooth/` is sinds stap 4
+  een host rond de gedeelde `lib/BluetoothPopup.qml`; dezelfde popup wordt in
+  de balk gebruikt.
 - Hyprland 0.57.2 en bspwm 0.9.12 zijn beschikbaar in apt maar nog niet
   geïnstalleerd.
 - NVIDIA KMS/modeset moet vóór de eerste Hyprland-start gecontroleerd worden.
@@ -49,7 +51,7 @@ QML-fouten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
 | 1 | **klaar** (modeset-fix wacht op reboot) | Pakketten en NVIDIA controleren |
 | 2 | **klaar** | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | **klaar** | Balklayout, klok en werkbladen |
-| 4 | open | System tray en Bluetooth |
+| 4 | **klaar** | System tray en Bluetooth |
 | 5 | open | Weer Eindhoven en updatetracker |
 | 6 | open | Volume, netwerk en powermenu |
 | 7 | open | Wallpaper/palette-engine + instellingen Thema/Balk |
@@ -285,6 +287,46 @@ Hyprland- en BSPWM-backend.
   scant en toont apparaten; tray-iconen verschijnen.
 - **Klaar wanneer:** zowel LXQt als de nieuwe balk Bluetooth kunnen bedienen.
 
+**Uitgevoerd 2026-12-01:**
+
+- `bar/Tray.qml` toegevoegd: leest `SystemTray.items`, toont de SNI-iconen en
+  geeft linksklik (`activate`), rechtsklik (`QsMenuAnchor`), middenklik
+  (`secondaryActivate`) en scrollen door aan het tray-item. In de testbalk
+  verschenen 4 tray-iconen; de teller wordt in de log gemeld.
+- `lib/BluetoothPopup.qml` toegevoegd: de bestaande Bluetooth-widget is
+  overgezet naar een gedeelde popup met `Theme`-kleuren. De bestaande logica
+  (adapter aan/uit, zoeken, koppelen via `bluetoothctl`, trust en automatisch
+  herverbinden) is behouden. Nieuwe eigenschappen `barIcon`, `barTooltip` en
+  `connectedCount` leveren het balkicoon; `toggleScan()` en `pairDevice()` zijn
+  als functies beschikbaar voor de host en IPC.
+- `lib/PopupBase.qml` herzien van `PopupWindow` naar een focusbare
+  `PanelWindow`: positie onder het balkitem via `mapToItem`, terugval
+  rechtsonder voor de losse LXQt-widget, Escape/focusverlies sluiten, één popup
+  per exclusieve groep. De `PopupWindow`-variant kreeg op X11 geen
+  toetsenbordfocus.
+- `bar/Bar.qml`: rechtergroep bevat nu de tray, een Bluetooth-icoonknop (status
+  volgt de adapter/verbinding) en de tijdelijke “Simterlinux”-tekst. De popup
+  hangt aan die knop. `bar/shell.qml` kreeg een `IpcHandler` (`simter`) met
+  `toggleBluetooth`, `scanBluetooth` en `closePopups` voor tests en latere
+  bediening.
+- `bluetooth/shell.qml` is nu een dunne host rond `Lib.BluetoothPopup` met
+  dezelfde IPC-target `bluetooth` en functies (`toggle`, `open`, `close`,
+  `scan`, `pairDevice`). De map heeft de relatieve symlink `lib -> ../lib` en
+  een korte README. `scripts/dev-link.sh` koppelt sinds deze stap ook
+  `~/.config/quickshell/bluetooth` aan de repo; de bestaande map is geback-upt
+  in `~/.config/simterlinux/backup-dev-link-20261201-222944/quickshell/bluetooth`.
+- **Test:** `SIMTER_TEST=1 quickshell -p config/quickshell/bar` → tray meldt
+  4 items, geen QML-fouten. Via IPC de popup geopend: 360×312 px (testschaal
+  1.0; de echte sessie gebruikt 150%), direct onder de Bluetooth-knop, met de
+  twee gekoppelde apparaten. `scanBluetooth` gaf `Discovering: yes` en 6
+  apparaten in de lijst. Sluiten via IPC zette het venster op `IsUnMapped`.
+- **LXQt-test:** na het koppelen van de symlink de widget opnieuw gestart met
+  `quickshell-bluetooth -n`; de bestaande paneelknop opent de gedeelde popup
+  (540×468 px op 150%, rechtsonder boven de LXQt-panel) en de apparatenlijst
+  werkt. Geen wijzigingen aan `~/.config/lxqt/` of de autostart.
+- **Klaar wanneer:** gehaald — zowel de LXQt-widget als de nieuwe balk openen
+  dezelfde Bluetooth-popup; tray-iconen verschijnen in de balk.
+
 ### Stap 5 — Weer Eindhoven en updatetracker
 **Resultaat:** compacte weerwidget en updatebadge met popups.
 
@@ -388,11 +430,13 @@ instellingentabs.
   tijdelijk aanpassen (`nvidia_drm.modeset=0`) of de Timeshift-snapshot van
   `@` terugzetten; `@home` blijft daarbij intact.
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
-  verschijnen mogelijk niet.
-- **Popups op X11:** een `PopupWindow` verschijnt wel, maar krijgt geen
-  toetsenbordfocus; Escape en klik-buiten werken dan niet. Bij stap 4 wordt
+  verschijnen mogelijk niet. Menu’s lopen via `QsMenuAnchor` en hebben een
+  werkende DBusMenu-implementatie van de app nodig.
+- **Popups op X11:** `PopupWindow` kreeg geen toetsenbordfocus. Sinds stap 4 is
   `PopupBase` daarom een focusbare `PanelWindow` met eigen positie en
-  expliciete sluitlogica.
+  expliciete sluitlogica (✕, toggle, Escape/focusverlies). Of Escape en
+  klik-buiten werken blijft afhankelijk van de focus die de windowmanager
+  geeft; de ✕-knop en het balkicoon werken altijd.
 - **X11-struts:** BSPWM krijgt expliciete padding; niet vertrouwen op EWMH.
 - **Wallpaper als SVG:** `ColorQuantizer` moet dit aankunnen; anders een
   PNG-fallback of vast blauw palet.
@@ -448,3 +492,12 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   werkbladklik en beide backends crashen niet). Kalenderpopup uitgesteld
   omdat `PopupWindow` op X11 geen focus krijgt; `PopupBase` wordt in stap 4
   herzien.
+- 2026-12-01: stap 4 afgerond. `bar/Tray.qml` met SNI-iconen, activeren,
+  menu (`QsMenuAnchor`) en scrollen; gedeelde `lib/BluetoothPopup.qml` met
+  statusicoon; `PopupBase` omgebouwd naar focusbare `PanelWindow`; balk bevat
+  tray + Bluetooth rechts. `bluetooth/shell.qml` is nu een dunne host voor
+  dezelfde popup en `scripts/dev-link.sh` koppelt ook de bluetooth-map.
+  Getest: 4 tray-iconen, popup opent onder de balk, zoeken geeft
+  `Discovering: yes` en 6 apparaten, sluiten werkt; LXQt-paneelknop opent
+  dezelfde popup (540×468 px op 150%). Back-up van de oude bluetooth-map:
+  `~/.config/simterlinux/backup-dev-link-20261201-222944/`.

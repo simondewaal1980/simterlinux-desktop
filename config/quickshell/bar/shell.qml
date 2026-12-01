@@ -13,6 +13,7 @@
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "lib" as Lib
 
 ShellRoot {
@@ -63,8 +64,28 @@ ShellRoot {
     }
 
     Bar {
+        id: bar
+
         testMode: root.testMode
         backend: backendLoader.item
+    }
+
+    // IPC voor tests en latere bediening op afstand:
+    //   quickshell ipc -p config/quickshell/bar call simter toggleBluetooth
+    IpcHandler {
+        target: "simter"
+
+        function toggleBluetooth() {
+            bar.toggleBluetooth();
+        }
+
+        function scanBluetooth() {
+            bar.toggleBluetoothScan();
+        }
+
+        function closePopups() {
+            bar.closePopups();
+        }
     }
 
     Component.onCompleted: {

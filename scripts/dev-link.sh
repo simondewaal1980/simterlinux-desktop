@@ -2,8 +2,8 @@
 # dev-link.sh — koppel de Quickshell-mappen uit deze repo aan ~/.config.
 #
 # Ontwikkelhulp, geen installer:
-#   - linkt alleen de nieuwe Simterlinux-mappen (bar, lib);
-#   - laat ~/.config/quickshell/bluetooth en de LXQt-config met rust;
+#   - linkt de Quickshell-mappen (bar, lib, bluetooth) naar ~/.config;
+#   - laat de LXQt-panelconfig met rust;
 #   - maakt eerst een back-up van een bestaand doel;
 #   - is idempotent: opnieuw uitvoeren geeft dezelfde situatie.
 #
@@ -28,10 +28,12 @@ elif [[ $# -gt 0 ]]; then
 fi
 
 # bronmap in de repo : naam onder ~/.config/quickshell
-# Bewust geen "bluetooth": die map bestaat al en wordt in stap 4 gedeeld.
+# "bluetooth" wordt sinds stap 4 gedeeld: de LXQt-widget gebruikt dezelfde
+# Bron uit de repo als de balk (lib/BluetoothPopup.qml).
 LINKS=(
     "bar:simter-bar"
     "lib:lib"
+    "bluetooth:bluetooth"
 )
 
 BACKUP_DIR=""
