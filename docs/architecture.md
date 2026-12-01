@@ -1,0 +1,298 @@
+# Simterlinux — architectuur
+
+Dit document beschrijft de opbouw van de Quickshell-desktop: welke
+QML-componenten er komen, welke kleurrollen en configuratiesleutels er zijn,
+hoe de vensterbeheer-backends eruitzien en welke bestanden tijdens gebruik
+worden gegenereerd.
+
+Uitgangspunt is de bestaande machine: Debian sid, X11, LXQt 2.4.2 en
+Quickshell 0.3.2 in `~/.local/opt/quickshell`. LXQt blijft volledig intact;
+Simterlinux voegt een losse balk toe en later de BSPWM- en
+Hyprland-sessies.
+
+## 1. Uitgangspunten
+
+- **Eén balk, drie sessies.** Dezelfde QML-balk werkt onder BSPWM (X11),
+  Hyprland (Wayland) en in de testmodus naast LXQt.
+- **X11 is de veilige basis.** QML die alleen op Wayland werkt, wordt
+  geïsoleerd in een eigen bestand en pas geladen als de betreffende
+  backend actief is.
+- **Geen wijzigingen aan de LXQt-panelconfig.** De balk is een aparte
+  Quickshell-shell. `~/.config/lxqt/panel.conf` wordt nooit door
+  Simterlinux geschreven.
+- **Alles is terug te draaien.** Back-ups staan buiten de repo in
+  `~/.config/simterlinux/backup-<datum>/`; de installer uit stap 11 kan
+  alles verwijderen.
+- **Eén bron van waarheid voor instellingen.** De instellingenwidget schrijft
+  `settings.json`; alle widgets lezen daaruit. Thema- en WM-bestanden worden
+  daaruit afgeleid.
+
+## 2. Mappenstructuur in de repo
+
+```text
+Simterlinux/
+├── config/
+│   ├── quickshell/
+│   │   ├── bar/            # balk-shell: instappunt en widgets
+│   │   ├── lib/            # gedeelde QML: thema, config, bouwstenen
+│   │   └── bluetooth/      # bestaande Bluetooth-widget (gedeeld)
+│   ├── hypr/               # Hyprland-config + generated/
+│   ├── bspwm/              # BSPWM-config + generated/
+│   ├── picom/              # picom-config voor BSPWM
+│   └── gtk-3.0/            # GTK-thema-koppeling (donker)
+├── scripts/                # dev-link, update-check, set-wallpaper
+├── docs/                   # deze architectuur, later README
+└── PROGRESS.md             # voortgang en afspraken
+```
+
+Tijdens ontwikkeling worden alleen de Quickshell-mappen naar
+`~/.config/quickshell/` gesymlinkt (zie `scripts/dev-link.sh`). De overige
+configs worden pas in stap 11 geïnstalleerd.
+
+## 3. QML-componenten
+
+### Instappunt en balk
+
+| Bestand | Verantwoordelijkheid |
+| --- | --- |
+| `bar/shell.qml` | `ShellRoot`; leest `SIMTER_TEST`, maakt de balk en popups, koppelt de actieve WM-backend. |
+| `bar/Bar.qml` | Zwevende balk boven: links/midden/rechts-groepen, achtergrond, marge, exclusieve zone (behalve in testmodus). |
+| `bar/Module.qml` | Container voor een widgetgroep: padding, hover-achtergrond, klikafhandeling. |
+| `lib/Divider.qml` | Dunne scheidingslijn tussen widgetgroepen. |
+| `lib/IconButton.qml` | Icoonknop met hover-, actief- en tooltipstatus. |
+| `lib/PopupBase.qml` | Basis voor popups: ankert aan een balkitem, sluit op Escape/klik buiten, één popup tegelijk. |
+
+### Widgets
+
+| Bestand | Verantwoordelijkheid |
+| --- | --- |
+| `bar/Clock.qml` | Tijd en datum, klik opent een kalenderpopup (alleen weergave). |
+| `bar/Workspaces.qml` | Tien werkbladen; gebruikt de actieve backend. |
+| `bar/Tray.qml` | System tray via SNI (`Quickshell.Services.SystemTray`). |
+| `bar/Weather.qml` | Compact weer voor Eindhoven; Open-Meteo met cache. |
+| `bar/Updates.qml` | Aantal apt-updates en security-updates; popup met pakketlijst. |
+| `bar/Volume.qml` | PipeWire-volume via `Quickshell.Services.Pipewire`, fallback `wpctl`. |
+| `bar/Network.qml` | Netwerkstatus via `Quickshell.Networking`, fallback `nmcli`/`ip`. |
+| `bar/PowerMenu.qml` | Popup met lock/suspend/logout/reboot/shutdown, met bevestiging. |
+| `bar/SettingsPopup.qml` | Instellingen in tabs: Thema, Balk, BSPWM, Hyprland, Systeem. |
+
+### Gedeelde lib
+
+| Bestand | Verantwoordelijkheid |
+| --- | --- |
+| `lib/Theme.qml` | Singleton met kleurrollen, afstanden, radius en typografie. Leest `palette.json`, valt terug op het statische donkere palet. |
+| `lib/Config.qml` | Singleton die `settings.json` leest/schrijft, waarden valideert en wijzigingen signaleert. |
+| `lib/Palette.qml` | Leidt met `ColorQuantizer` een palet af uit de wallpaper en schrijft `palette.json`. |
+| `lib/BluetoothPopup.qml` | Gedeelde versie van de bestaande Bluetooth-widget, gebruikt door de balk. |
+
+### Backends
+
+| Bestand | Verantwoordelijkheid |
+| --- | --- |
+| `lib/WorkspaceBackend.qml` | Documenteert/implementeert het gemeenschappelijke contract (zie §6). |
+| `lib/BspwmBackend.qml` | BSPWM via `bspc subscribe` en `bspc query`; alleen geladen onder BSPWM. |
+| `lib/HyprlandBackend.qml` | Hyprland via `Quickshell.Hyprland`; enige bestand met een Hyprland-import. |
+
+De Hyprland-import staat bewust in één bestand. `shell.qml` laadt dat
+bestand alleen als Hyprland daadwerkelijk draait, zodat de X11-sessie nooit
+een Wayland-module importeert.
+
+## 4. Theme-kleurrollen
+
+`Theme` is een QML-singleton. Elke rol heeft een vaste fallbackwaarde; bij
+een wallpaper-palet worden de accentrollen overschreven.
+
+| Rol | Fallback (donker) | Gebruik |
+| --- | --- | --- |
+| `background` | `#08141a` | balkachtergrond, popup-achtergrond |
+| `surface` | `#0e1d26` | verhoogde vlakken, popupkaarten |
+| `surfaceAlt` | `#142833` | hover, invoervelden, lijsten |
+| `overlay` | `#08141a` @ 92% | zwevende balk met transparantie |
+| `border` | `#1e3440` | randen, scheidingslijnen |
+| `text` | `#e6eef2` | primaire tekst |
+| `textMuted` | `#8fa3ad` | secundaire tekst, inactieve iconen |
+| `accent` | `#3c8ce6` | actieve workspace, accenten, focus |
+| `accentMuted` | `#2b6db3` | accent zonder focus |
+| `onAccent` | `#ffffff` | tekst/icoon op accent |
+| `danger` | `#e05a5a` | fouten, shutdown/reboot |
+| `warning` | `#e0a83c` | updates, urgente workspace |
+| `success` | `#4caf7d` | verbonden, up-to-date |
+| `shadow` | `#000000` | slagschaduw (met alpha) |
+
+Afgeleide helpers:
+
+- `Theme.alpha(color, factor)` — transparantie toepassen.
+- `Theme.darken(color, factor)` / `Theme.lighten(color, factor)` — hover- en
+  pressed-varianten.
+- `Theme.radius`, `Theme.spacing`, `Theme.barHeight` — layoutconstanten.
+
+Werkbladen gebruiken dezelfde rollen: actief = `accent`, bezet =
+`textMuted`, leeg = `border`, urgent = `warning`.
+
+## 5. Configuratie (`settings.json`)
+
+Locatie: `~/.config/simterlinux/settings.json`. `Config.qml` is de enige
+schrijver; ontbrekende sleutels krijgen de hieronder genoemde default.
+
+```json
+{
+  "version": 1,
+  "wallpaper": "",
+  "appearance": {
+    "theme": "dark",
+    "accentFromWallpaper": true,
+    "fallbackAccent": "#3c8ce6",
+    "scaling": 1.5
+  },
+  "bar": {
+    "position": "top",
+    "floating": true,
+    "height": 34,
+    "margin": 8,
+    "opacity": 0.92,
+    "widgets": {
+      "clock": true,
+      "workspaces": true,
+      "tray": true,
+      "bluetooth": true,
+      "weather": true,
+      "updates": true,
+      "volume": true,
+      "network": true,
+      "power": true,
+      "settings": true
+    }
+  },
+  "wm": {
+    "gapsIn": 5,
+    "gapsOut": 12,
+    "borderWidth": 2,
+    "rounding": 8
+  },
+  "weather": {
+    "latitude": 51.4416,
+    "longitude": 5.4697,
+    "timezone": "Europe/Amsterdam",
+    "refreshMinutes": 15
+  },
+  "updates": {
+    "refreshMinutes": 30
+  }
+}
+```
+
+| Groep | Sleutels | Betekenis |
+| --- | --- | --- |
+| `wallpaper` | pad | Absolute pad naar de gekozen wallpaper. Leeg = systeemdefault. |
+| `appearance` | `theme`, `accentFromWallpaper`, `fallbackAccent`, `scaling` | Donker thema, accent uit wallpaper of vaste kleur, UI-schaal (150%). |
+| `bar` | `position`, `floating`, `height`, `margin`, `opacity`, `widgets` | Plaatsing, zwevend uiterlijk, afmetingen en zichtbaarheid per widget. |
+| `wm` | `gapsIn`, `gapsOut`, `borderWidth`, `rounding` | Gedeelde vensteropmaak voor BSPWM en Hyprland. |
+| `weather` | `latitude`, `longitude`, `timezone`, `refreshMinutes` | Open-Meteo-locatie en verversingsinterval. |
+| `updates` | `refreshMinutes` | Interval voor de apt-telling. |
+
+De instellingenwidget bewerkt alleen uiterlijk en gedrag. Er is bewust
+**geen** keybind-editor; sneltoetsen staan in de WM-configs.
+
+## 6. Backend-interface voor werkbladen
+
+`WorkspaceBackend.qml` legt het contract vast. Elke implementatie biedt:
+
+```qml
+readonly property string name      // "bspwm" of "hyprland"
+readonly property int count        // 10
+readonly property int active       // 0-gebaseerd
+readonly property var states       // [{ occupied: bool, urgent: bool }]
+
+signal changed()
+
+function focus(index: int)        // schakel naar werkblad
+function next()                    // volgend werkblad
+function prev()                    // vorig werkblad
+```
+
+`Workspaces.qml` kent alleen dit contract. Welke implementatie wordt
+geladen, bepaalt `shell.qml` op basis van de sessie:
+
+- **BSPWM** (`BspwmBackend.qml`): `bspc query -D --names` voor de namen,
+  `bspc query -D -d focused` voor actief en `bspc subscribe report` voor
+  updates. Tien desktops met namen `1`…`10`. Schakelen met
+  `bspc desktop -f <naam>`.
+- **Hyprland** (`HyprlandBackend.qml`): `Quickshell.Hyprland.workspaces` en
+  `Hyprland.focusedWorkspace`. Werkbladen 1…10; schakelen met
+  `Hyprland.dispatch("workspace " + index)`.
+- **Testmodus / LXQt**: een statische backend met tien lege werkbladen, zodat
+  de balk niet crasht als er geen WM-backend is.
+
+## 7. Gegenereerde bestanden
+
+Deze bestanden staan niet in de repo (behalve de statische WM-configs) en
+worden tijdens gebruik geschreven.
+
+| Pad | Geschreven door | Gelezen door |
+| --- | --- | --- |
+| `~/.config/simterlinux/settings.json` | `SettingsPopup.qml` / `Config.qml` | alle widgets |
+| `~/.config/simterlinux/palette.json` | `Palette.qml` | `Theme.qml` |
+| `~/.config/hypr/generated/theme.conf` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.conf` |
+| `~/.config/hypr/generated/monitor.conf` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.conf` |
+| `~/.config/bspwm/generated/theme.sh` | `SettingsPopup.qml` (tab BSPWM) | `bspwmrc` |
+| `~/.local/state/simterlinux/*.log` | scripts en Quickshell | diagnose door gebruiker |
+
+`palette.json` bevat minimaal:
+
+```json
+{
+  "source": "/pad/naar/wallpaper",
+  "background": "#08141a",
+  "surface": "#0e1d26",
+  "surfaceAlt": "#142833",
+  "text": "#e6eef2",
+  "textMuted": "#8fa3ad",
+  "accent": "#3c8ce6",
+  "accentMuted": "#2b6db3",
+  "danger": "#e05a5a",
+  "warning": "#e0a83c",
+  "success": "#4caf7d"
+}
+```
+
+Ontbreekt of faalt `palette.json`, dan gebruikt `Theme` het statische
+donkere palet uit §4. De balk blijft dus altijd leesbaar.
+
+## 8. Gegevensstroom
+
+```text
+wallpaper ──► Palette.qml ──► palette.json ──► Theme ──► balk + popups
+                                   ▲
+settings.json ──► Config.qml ──────┘
+       │
+       ├──► hypr/generated/theme.conf ──► Hyprland
+       └──► bspwm/generated/theme.sh  ──► BSPWM
+```
+
+- Een wallpaperwissel start `Palette.qml`; daarna herleest `Theme` het palet
+  en verversen alle widgets hun kleuren.
+- Een instellingenwijziging schrijft eerst `settings.json`, dan de
+  gegenereerde WM-bestanden. Draait de WM, dan wordt live toegepast via
+  `hyprctl` of `bspc`; anders geldt de wijziging bij de volgende login.
+
+## 9. Testmodus
+
+Met `SIMTER_TEST=1`:
+
+- gebruikt de balk geen exclusieve zone en reserveert dus geen ruimte;
+- blijft de LXQt-panel ongewijzigd zichtbaar;
+- worden destructieve power-acties geweigerd;
+- gebruikt de balk een statische workspace-backend.
+
+Zo kan de balk tijdens de ontwikkeling naast de actieve LXQt-sessie draaien
+zonder dat het bureaublad verspringt.
+
+## 10. Ontwerpregels
+
+1. Geen `import Quickshell.Hyprland` buiten `HyprlandBackend.qml`.
+2. Geen writes naar `~/.config/lxqt/` of `~/.config/pcmanfm-qt/`.
+3. Elke popup erft van `PopupBase`; maximaal één popup tegelijk open.
+4. Elke widget degradeert zonder netwerk, DBus-service of WM-backend.
+5. Kleuren komen uit `Theme`, nooit hardcoded in widgets.
+6. Nieuwe instellingen krijgen een default in `Config.qml` en een regel in
+   dit document.

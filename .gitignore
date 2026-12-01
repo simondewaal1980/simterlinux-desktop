@@ -1,0 +1,26 @@
+# Logs en status
+*.log
+logs/
+state/
+*.pid
+
+# Caches
+.cache/
+__pycache__/
+*.pyc
+.qmlcache/
+*.qmlc
+
+# Back-ups en tijdelijke bestanden
+backup*/
+*.bak
+*.bak-*
+*.orig
+*.rej
+*~
+*.swp
+.DS_Store
+
+# Gegenereerde runtime-config (wordt door de instellingenwidget geschreven)
+config/hypr/generated/
+config/bspwm/generated/

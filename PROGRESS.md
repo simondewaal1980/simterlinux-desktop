@@ -1,0 +1,297 @@
+# Simterlinux — voortgang
+
+Laatst bijgewerkt: 2026-12-01
+Status: **stap 0 deels uitgevoerd** — alleen dit bestand is aangemaakt.
+Volgende actie: rest van stap 0 uitvoeren (back-ups, Git, mappenstructuur,
+`docs/architecture.md`, `scripts/dev-link.sh`, `.gitignore`, commit).
+
+> Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
+> open stap. Lees alleen de bestanden die bij die stap horen.
+
+## Vastgelegde keuzes
+
+- **Balk:** boven, zwevend, met duidelijke widgetgroepen.
+- **Beheer:** project in `/home/simon/projecten/Simterlinux` + installatiescript.
+- **Instellingenwidget:** uiterlijk + gedrag (wallpaper, thema, balk,
+  gaps/borders/rounding, scaling, herladen). Geen keybind-editor.
+- **Extra widgets:** volume en netwerk.
+- **Powerwidget:** alleen powermenu (lock/suspend/logout/reboot/shutdown).
+  Geen accu- of powerprofielwidget.
+- **Thema:** donker, accenten afgeleid van de wallpaper.
+- **Schaal:** 150% (huidige effectieve schaal op de 4K-monitor).
+- **LXQt:** blijft volledig intact en kiesbaar in SDDM.
+
+## Systeem
+
+- Debian sid, LXQt 2.4.2, X11, SDDM.
+- 3840×2160@60Hz op de NVIDIA RTX 3060 (HDMI), 32-inch klasse.
+- Huidige scaling: `QT_SCALE_FACTOR=1.5`, `GDK_SCALE=2`,
+  `GDK_DPI_SCALE=0.75`.
+- Huidige wallpaper: donkerblauwe Debian “ceratopsian”-golf.
+- Huidige LXQt-panel: 32px, onderaan, ±80% zwart, Papirus-Dark,
+  Debian-thema, actieve desktop rood.
+- Quickshell 0.3.2 lokaal in `~/.local/opt/quickshell`; modules voor X11,
+  Wayland, Hyprland, SystemTray, UPower, ColorQuantizer en FileView zijn
+  beschikbaar.
+- Bestaande Bluetooth-popup: `~/.config/quickshell/bluetooth/`; deze blijft
+  voor LXQt werken en wordt hergebruikt in de balk.
+- Hyprland 0.57.2 en bspwm 0.9.12 zijn beschikbaar in apt maar nog niet
+  geïnstalleerd.
+- NVIDIA KMS/modeset moet vóór de eerste Hyprland-start gecontroleerd worden.
+
+## Statusoverzicht
+
+| Stap | Status | Onderwerp |
+| --- | --- | --- |
+| 0 | **bezig** | Veilige basis, back-ups, Git, mappen, dev-links |
+| 1 | open | Pakketten en NVIDIA controleren |
+| 2 | open | QML-fundament: thema, config, UI-bouwstenen |
+| 3 | open | Balklayout, klok en werkbladen |
+| 4 | open | System tray en Bluetooth |
+| 5 | open | Weer Eindhoven en updatetracker |
+| 6 | open | Volume, netwerk en powermenu |
+| 7 | open | Wallpaper/palette-engine + instellingen Thema/Balk |
+| 8 | open | Hyprland-configuratie |
+| 9 | open | BSPWM-configuratie |
+| 10 | open | Instellingen voor BSPWM en Hyprland |
+| 11 | open | Installer, sessiekeuze en LXQt-behoud |
+| 12 | open | Eindtest en documentatie |
+
+## Stap 0 — checklist
+
+- [x] `PROGRESS.md` aangemaakt.
+- [ ] Back-up maken van:
+  - `~/.config/lxqt/`
+  - `~/.config/quickshell/bluetooth/`
+  - `~/.config/autostart/quickshell-bluetooth.desktop`
+  - `~/.config/pcmanfm-qt/lxqt/settings.conf`
+- [ ] `git init` in `/home/simon/projecten/Simterlinux`.
+- [ ] Mappenstructuur aanmaken:
+  - `config/quickshell/bar/`
+  - `config/quickshell/lib/`
+  - `config/quickshell/bluetooth/`
+  - `config/hypr/`
+  - `config/bspwm/`
+  - `config/picom/`
+  - `config/gtk-3.0/`
+  - `scripts/`
+  - `docs/`
+- [ ] `docs/architecture.md` schrijven met:
+  - QML-componenten en hun verantwoordelijkheden;
+  - `Theme`-kleurrollen;
+  - `Config`-sleutels;
+  - backend-interface voor Hyprland en BSPWM;
+  - paden van generated bestanden.
+- [ ] `scripts/dev-link.sh` maken:
+  - linkt alleen nieuwe Quickshell-mappen naar `~/.config`;
+  - raakt de LXQt-panelconfig niet aan;
+  - maakt eerst een back-up van bestaande doelen.
+- [ ] `.gitignore` maken voor logs, caches en back-ups.
+- [ ] `git add -A && git commit -m "stap 0: veilige basis"`.
+- [ ] Status in dit bestand bijwerken.
+
+**Klaar wanneer:** de back-ups bestaan, het Git-project werkt, de mappen er
+staan en de actieve LXQt-sessie ongewijzigd draait.
+
+## Uitvoeringsafspraken
+
+- Elke stap is een aparte oplevering. Stop na de verificatie van die stap.
+- Maximaal ±8 bestanden per stap openen.
+- Gebruik `rg -n` voor zoeken en `sed -n 'x,yp'` voor gerichte stukken.
+- Grote uitvoer naar `~/.local/state/simterlinux/stap-N.log`; bekijk alleen de
+  laatste regels.
+- Screenshots alleen na stap 3 en bij de eindtest (stap 12).
+- Na iedere stap:
+  ```sh
+  git status --short
+  git diff --stat
+  git add -A && git commit -m "stap N: ..."
+  ```
+- Geen sudo-acties zonder de gebruiker. Pakketinstallatie en NVIDIA/GRUB
+  gebeuren door de gebruiker.
+- Geen automatische upgrades en geen destructieve power-acties zonder
+  bevestiging.
+- Bij een te grote stap: splitsen en dit bestand bijwerken.
+
+## Stappen
+
+### Stap 1 — Pakketten en NVIDIA controleren
+**Resultaat:** `packages.txt`, `scripts/install-packages.sh`, NVIDIA-status
+vastgelegd.
+
+- Pakketten: `hyprland xdg-desktop-portal-hyprland xwayland hyprpaper
+  hypridle hyprlock hyprpolkitagent bspwm sxhkd picom feh rofi wofi fnott
+  dunst i3lock xss-lock grim slurp wl-clipboard cliphist maim xclip zenity`.
+- Gebruiker voert `sudo ./scripts/install-packages.sh` uit.
+- Controleer `nvidia_drm.modeset`. Staat die op 0: `nvidia_drm.modeset=1
+  nvidia_drm.fbdev=1` toevoegen, GRUB/initramfs bijwerken en rebooten.
+- **Test:** `hyprctl version`, `bspwm -v`, `command -v quickshell`.
+- **Klaar wanneer:** pakketten aanwezig zijn en de NVIDIA-status bekend is.
+
+### Stap 2 — QML-fundament
+**Resultaat:** minimale balk-shell, statisch donker palet, gedeelde
+UI-bouwstenen.
+
+- Bestanden: `Theme.qml`, `Config.qml`, `Module.qml`, `Divider.qml`,
+  `IconButton.qml`, `PopupBase.qml`, minimale `shell.qml`.
+- `//@ pragma IconTheme Papirus-Dark`.
+- Testmodus `SIMTER_TEST=1`: geen exclusive zone, zodat de LXQt-sessie niet
+  verspringt.
+- **Test:** `quickshell -p config/quickshell/bar` op X11; één screenshot;
+  geen QML-fouten.
+- **Klaar wanneer:** de lege balk zichtbaar is op 150% schaal.
+
+### Stap 3 — Balklayout, klok en werkbladen
+**Resultaat:** links/midden/rechts-indeling, klok en 10 werkbladen met
+Hyprland- en BSPWM-backend.
+
+- Bestanden: `Bar.qml`, `Clock.qml`, `Workspaces.qml`, `BspwmBackend.qml`,
+  `HyprlandBackend.qml`.
+- Hyprland-import alleen in het Hyprland-bestand, zodat X11 niet crasht.
+- BSPWM via `bspc subscribe`/`bspc query`; Hyprland via
+  `Quickshell.Hyprland`.
+- **Test:** X11-screenshot; klok loopt; klikken op werkbladen crasht niet.
+- **Klaar wanneer:** de balk de gewenste indeling en scheiding heeft.
+
+### Stap 4 — System tray en Bluetooth
+**Resultaat:** tray met SNI-iconen en de bestaande Bluetooth-popup in de balk.
+
+- Bestanden: `Tray.qml`, `config/quickshell/lib/BluetoothPopup.qml`,
+  aangepaste `config/quickshell/bluetooth/shell.qml`.
+- De LXQt-autostart blijft werken; de popup wordt gedeeld.
+- **Test:** LXQt Bluetooth-widget opent nog; in de testbalk opent de popup,
+  scant en toont apparaten; tray-iconen verschijnen.
+- **Klaar wanneer:** zowel LXQt als de nieuwe balk Bluetooth kunnen bedienen.
+
+### Stap 5 — Weer Eindhoven en updatetracker
+**Resultaat:** compacte weerwidget en updatebadge met popups.
+
+- Bestanden: `scripts/simter-update-check`, `Weather.qml`, `Updates.qml`.
+- Weer: Open-Meteo, 51.4416/5.4697, tijdzone Europa/Amsterdam, 15 min
+  verversen, cache/offline-fallback.
+- Updates: apt-count + security-count + pakketlijst; 30 min verversen.
+  “Updaten” opent qterminal met
+  `sudo apt update && sudo apt full-upgrade`.
+- **Test:** script-uitvoer met `head -c`; weer-JSON via curl; balk toont
+  waarden; offline geeft geen crash.
+- **Klaar wanneer:** beide widgets zonder netwerk netjes degraderen.
+
+### Stap 6 — Volume, netwerk en powermenu
+**Resultaat:** PipeWire-volume, netwerkstatus en power-popup.
+
+- Bestanden: `Volume.qml`, `Network.qml`, `PowerMenu.qml`.
+- Volume via Quickshell Pipewire, met `wpctl` als fallback.
+- Netwerk via Quickshell Networking, met `nmcli`/`ip` als fallback.
+- Power: vergrendelen (`hyprlock`/`i3lock`), slaapstand, afmelden
+  (`hyprctl dispatch exit`/`bspc quit`), herstarten, afsluiten.
+  Bevestiging bij de laatste drie.
+- **Test:** volume wijzigen, netwerkicoon, popup openen; destructieve acties
+  alleen met testvlag.
+- **Klaar wanneer:** de drie widgets werken zonder UPower-afhankelijkheid.
+
+### Stap 7 — Wallpaper/palette-engine en instellingen Thema/Balk
+**Resultaat:** kleuren uit wallpaper, wallpaperkeuze en de eerste twee
+instellingentabs.
+
+- Bestanden: `Palette.qml`, `SettingsPopup.qml`, `scripts/set-wallpaper`.
+- `Palette.qml` gebruikt `ColorQuantizer` en schrijft `palette.json`.
+- Wallpaper-thumbnails uit systeem- en gebruikersmappen; “Bladeren…” via
+  zenity.
+- Tabs **Thema** en **Balk**.
+- **Test:** wallpaper wisselen in de testbalk; accent verandert;
+  `settings.json` en `palette.json` kloppen.
+- **Klaar wanneer:** de balk direct meeverandert met de wallpaper.
+
+### Stap 8 — Hyprland-configuratie
+**Resultaat:** volledige Hyprland-config.
+
+- Bestanden: `config/hypr/hyprland.conf`, `config/hypr/conf.d/*`,
+  `hyprpaper.conf`, `hypridle.conf`, `hyprlock.conf`,
+  `generated/theme.conf`, `generated/monitor.conf`.
+- 150%-monitor, NVIDIA-env, gaps, ronding, blur, sneltoetsen, autostart van
+  balk/hyprpaper/hypridle/hyprlock/hyprpolkitagent/fnott/cliphist.
+- **Test:** config-syntax/`Hyprland --verify-config`; echte test in stap 12.
+- **Klaar wanneer:** de config statisch valide is en de NVIDIA-vereisten
+  gedocumenteerd zijn.
+
+### Stap 9 — BSPWM-configuratie
+**Resultaat:** volledige BSPWM-desktop.
+
+- Bestanden: `config/bspwm/bspwmrc`, `config/bspwm/sxhkdrc`,
+  `config/picom/picom.conf`, Xresources, sessie-wrapper.
+- 10 desktops, gaps, borders, floating-regels, autostart, `top_padding` voor
+  de zwevende balk.
+- Dezelfde sneltoetsen als Hyprland, vertaald naar `bspc`.
+- **Test:** `sh -n`, `sxhkd -c` syntax, picom-config; echte test in stap 12.
+- **Klaar wanneer:** de sessie statisch valide is.
+
+### Stap 10 — Instellingen voor BSPWM en Hyprland
+**Resultaat:** de overige instellingentabs en generated configs.
+
+- Tabs **BSPWM**, **Hyprland** en **Systeem**.
+- Schrijft `config/hypr/generated/theme.conf` en
+  `config/bspwm/generated/theme.sh`.
+- Live toepassen via `hyprctl`/`bspc` als die WM draait; anders opslaan voor
+  de volgende login.
+- **Test:** bestanden genereren vanuit de testbalk; inhoud controleren met
+  `head`; live pas testen in de echte sessies.
+- **Klaar wanneer:** beide WM’s volledig via de widget in te stellen zijn.
+
+### Stap 11 — Installer, sessiekeuze en LXQt-behoud
+**Resultaat:** definitieve `install.sh` en `uninstall.sh`.
+
+- Back-ups, symlinks/kopieën, `bspwm-simterlinux.desktop`,
+  Hyprland-sessie, idempotent installeren.
+- LXQt-panel en bestaande Bluetooth-autostart blijven functioneren.
+- **Test:** dry-run, installatie, symlinks controleren, LXQt nog starten,
+  rollback testen.
+- **Klaar wanneer:** installeren en terugdraaien zonder handwerk werkt.
+
+### Stap 12 — Eindtest en documentatie
+**Resultaat:** bewezen desktop op X11, BSPWM en Hyprland + README.
+
+- Test in huidige LXQt (balk los), daarna uitloggen → BSPWM → Hyprland.
+- Checklist: 150%-scaling, geen overlap, klok, werkbladen, tray, Bluetooth,
+  updates, weer, volume, netwerk, power, wallpaper/palette, instellingen,
+  sneltoetsen.
+- Problemen per stuk oplossen en committen.
+- README met gebruik, sneltoetsen, probleemoplossing en rollback.
+- **Klaar wanneer:** alle drie de sessies bruikbaar zijn en de rollback werkt.
+
+## Belangrijke risico’s
+
+- **Hyprland + NVIDIA 550:** KMS/modeset moet kloppen. Lukt de start niet,
+  dan blijft LXQt werken; terugrollen via SDDM en `uninstall.sh`.
+- **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
+  verschijnen mogelijk niet.
+- **X11-struts:** BSPWM krijgt expliciete padding; niet vertrouwen op EWMH.
+- **Wallpaper als SVG:** `ColorQuantizer` moet dit aankunnen; anders een
+  PNG-fallback of vast blauw palet.
+- **Updates:** de teller gebruikt de apt-lijsten; zonder recente
+  `apt update` kan hij 0 tonen. Daarom is er een verversknop.
+- **Power:** lock/reboot/shutdown vereisen de juiste polkit/logind-rechten en
+  een bevestiging in de UI.
+
+## Handige paden
+
+- Project: `/home/simon/projecten/Simterlinux`
+- Quickshell-bron: `config/quickshell/bar`
+- Gedeelde QML: `config/quickshell/lib`
+- Bestaande Bluetooth-widget: `~/.config/quickshell/bluetooth`
+- Hyprland: `~/.config/hypr`
+- BSPWM: `~/.config/bspwm`
+- Picom: `~/.config/picom`
+- Logs: `~/.local/state/simterlinux/`
+- Back-ups: `~/.config/simterlinux/backup-<datum>/`
+
+## Herstartprompt
+
+```text
+Lees alleen PROGRESS.md en voer de eerstvolgende open stap uit.
+Raak alleen de bestanden van die stap aan.
+Stop na de verificatie, commit en werk PROGRESS.md bij.
+```
+
+## Wijzigingen
+
+- 2026-12-01: `PROGRESS.md` aangemaakt; stap 0 gestart.
