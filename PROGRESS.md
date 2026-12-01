@@ -1,9 +1,12 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-01
-Status: **stap 1 klaar** — pakketten geïnstalleerd; NVIDIA-fix staat in GRUB.
-Volgende actie: rebooten en controleren dat `nvidia_drm.modeset=1` actief is,
-daarna stap 2 (QML-fundament). Stap 2 kan ook vóór de reboot op X11.
+Status: **stap 0 en 1 opnieuw uitgevoerd** na een rollback van `/`; alle
+pakketten zijn weer aanwezig. De eerste NVIDIA-poging gaf een zwart scherm:
+`nvidia_drm.fbdev=1` veroorzaakt een kernel-oops op deze driver/kernel.
+Volgende actie: `sudo ./scripts/enable-nvidia-modeset.sh` draaien (alleen
+`nvidia_drm.modeset=1`), rebooten, `modeset=Y`/`fbdev=N` controleren, daarna
+stap 2 (QML-fundament). Stap 2 kan ook vóór de reboot op X11.
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -44,7 +47,7 @@ daarna stap 2 (QML-fundament). Stap 2 kan ook vóór de reboot op X11.
 | Stap | Status | Onderwerp |
 | --- | --- | --- |
 | 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
-| 1 | **klaar** (reboot open) | Pakketten en NVIDIA controleren |
+| 1 | **klaar** (modeset-fix wacht op reboot) | Pakketten en NVIDIA controleren |
 | 2 | open | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | open | Balklayout, klok en werkbladen |
 | 4 | open | System tray en Bluetooth |
@@ -147,6 +150,30 @@ vastgelegd.
 - **Open:** na de eerstvolgende reboot controleren dat
   `cat /sys/module/nvidia_drm/parameters/modeset` `Y` geeft. Dit moet vóór
   de eerste Hyprland-start (stap 8/12).
+
+**Opnieuw uitgevoerd 2026-12-01, na de zwarte-schermrollback:**
+
+- De root-subvolume `@` is teruggezet vanuit een Timeshift-snapshot van vóór de
+  GRUB-wijziging; `/home` is een aparte subvolume en bleef intact. Daardoor
+  waren de 24 pakketten weer weg en stond GRUB terug op alleen `quiet`.
+- Stap 0 gecontroleerd: back-ups in `~/.config/simterlinux/backup-2026-12-01/`,
+  mappenstructuur, Git en `scripts/dev-link.sh --dry-run` zijn ongewijzigd in
+  orde. Geen herstel nodig.
+- `scripts/install-packages.sh` opnieuw gedraaid: 24/24 pakketten `ok`
+  (Hyprland 0.57.2, BSPWM 0.9.12, picom 13; Quickshell 0.3.2 staat in
+  `~/.local`). Log: `~/.local/state/simterlinux/stap-1.log`.
+- **Oorzaak zwart scherm gevonden:** de drie mislukte boots (21:11:58,
+  21:14:50, 21:19:16) bevatten alle een kernel-oops: NULL-deref in
+  `drm_gem_lock` via `drm_fbdev_ttm_helper_fb_dirty` zodra `fbcon` op
+  `nvidia-drmdrmfb` overschakelt. `nvidia_drm.fbdev=1` is in driver 550
+  EXPERIMENTEEL en botst met kernel 7.3.6; `nvidia_drm.modeset=1` is niet de
+  schuldige. Volledige analyse: `docs/nvidia-status.md`.
+- **Correctie klaar, nog niet toegepast:**
+  `scripts/enable-nvidia-modeset.sh` zet alleen `nvidia_drm.modeset=1`
+  (zonder `fbdev`), maakt een back-up, werkt initramfs/GRUB bij en is
+  idempotent. `--dry-run` getest: `quiet nvidia_drm.modeset=1`.
+  De gebruiker draait het script en reboot; daarna `modeset=Y`, `fbdev=N`.
+- **Niet meer doen:** `nvidia_drm.fbdev=1` op driver 550 + kernel 7.3.6.
 
 ### Stap 2 — QML-fundament
 **Resultaat:** minimale balk-shell, statisch donker palet, gedeelde
@@ -280,8 +307,11 @@ instellingentabs.
 
 ## Belangrijke risico’s
 
-- **Hyprland + NVIDIA 550:** KMS/modeset moet kloppen. Lukt de start niet,
-  dan blijft LXQt werken; terugrollen via SDDM en `uninstall.sh`.
+- **Hyprland + NVIDIA 550:** KMS/modeset moet kloppen. Gebruik **alleen**
+  `nvidia_drm.modeset=1`; `nvidia_drm.fbdev=1` crasht de kernel op kernel
+  7.3.6 (zwart scherm, zie `docs/nvidia-status.md`). Bij problemen: GRUB-regel
+  tijdelijk aanpassen (`nvidia_drm.modeset=0`) of de Timeshift-snapshot van
+  `@` terugzetten; `@home` blijft daarbij intact.
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
   verschijnen mogelijk niet.
 - **X11-struts:** BSPWM krijgt expliciete padding; niet vertrouwen op EWMH.
@@ -323,3 +353,9 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   24 pakketten geïnstalleerd via polkit. NVIDIA `modeset=0` geconstateerd en
   via GRUB opgelost (`nvidia_drm.modeset=1 nvidia_drm.fbdev=1`), initramfs en
   GRUB bijgewerkt; reboot nog open. Details in `docs/nvidia-status.md`.
+- 2026-12-01: **incident + herstel.** De reboot met `fbdev=1` gaf een zwart
+  scherm door een kernel-oops in de nvidia-drm-fbdev-console. Root-subvolume
+  teruggezet uit Timeshift (`/home` intact); stap 0 gecontroleerd en stap 1
+  opnieuw uitgevoerd (24/24 pakketten). Analyse in `docs/nvidia-status.md`;
+  veilige fix `scripts/enable-nvidia-modeset.sh` toegevoegd (alleen
+  `nvidia_drm.modeset=1`, dry-run getest). Fix nog niet toegepast.
