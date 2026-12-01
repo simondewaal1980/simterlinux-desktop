@@ -1,12 +1,13 @@
-// Simterlinux — minimale balk-shell (stap 2).
+// Simterlinux — balk-shell.
 //
 // Start met:
-//   SIMTER_TEST=1 quickshell -p config/quickshell/bar
-// In testmodus reserveert de balk geen ruimte, zodat de LXQt-sessie niet
-// verspringt. Zonder SIMTER_TEST gedraagt de balk zich als echte paneelbalk.
+//   quickshell -p config/quickshell/bar            (echte balk)
+//   SIMTER_TEST=1 quickshell -p config/quickshell/bar   (naast LXQt)
 //
-// De widgetindeling volgt in stap 3 (Bar.qml). Tot die tijd toont de balk
-// alleen zijn achtergrond met een klein plaatsaanduidingstekstje.
+// De WM-backend wordt hier gekozen. Alleen onder Hyprland wordt
+// HyprlandBackend.qml geladen (het enige bestand met een Hyprland-import);
+// onder BSPWM BspwmBackend.qml. Zonder WM blijft de balk statisch.
+// SIMTER_WM=bspwm|hyprland forceert een backend voor tests.
 
 //@ pragma IconTheme Papirus-Dark
 
@@ -18,55 +19,59 @@ ShellRoot {
     id: root
 
     readonly property bool testMode: String(Quickshell.env("SIMTER_TEST") || "") === "1"
-    readonly property int barHeight: Lib.Config.bar.height
-    readonly property int barMargin: Lib.Config.bar.margin
+    readonly property string sessionKind: root.detectSession()
 
-    PanelWindow {
-        id: panel
+    function detectSession() {
+        const override = String(Quickshell.env("SIMTER_WM") || "").toLowerCase();
+        if (override === "bspwm" || override === "hyprland")
+            return override;
 
-        anchors {
-            top: true
-            left: true
-            right: true
+        if (root.testMode)
+            return "none";
+
+        if (String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "").length > 0)
+            return "hyprland";
+
+        const desktop = [
+            Quickshell.env("XDG_CURRENT_DESKTOP"),
+            Quickshell.env("XDG_SESSION_DESKTOP"),
+            Quickshell.env("DESKTOP_SESSION")
+        ].map(value => String(value || "")).join(":").toLowerCase();
+
+        if (desktop.indexOf("hyprland") !== -1)
+            return "hyprland";
+        if (desktop.indexOf("bspwm") !== -1
+                || String(Quickshell.env("BSPWM_SOCKET") || "").length > 0)
+            return "bspwm";
+
+        return "none";
+    }
+
+    Loader {
+        id: backendLoader
+
+        active: root.sessionKind !== "none"
+        asynchronous: false
+        source: root.sessionKind === "hyprland"
+            ? "lib/HyprlandBackend.qml"
+            : (root.sessionKind === "bspwm" ? "lib/BspwmBackend.qml" : "")
+
+        onStatusChanged: {
+            if (status === Loader.Error)
+                console.warn("Simterlinux balk: WM-backend kon niet geladen worden");
         }
+    }
 
-        implicitHeight: root.barHeight + root.barMargin * 2
-        exclusiveZone: root.testMode ? 0 : implicitHeight
-        exclusionMode: root.testMode ? ExclusionMode.Ignore : ExclusionMode.Normal
-        aboveWindows: true
-        focusable: false
-        color: "transparent"
-
-        Rectangle {
-            id: bar
-
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.topMargin: root.barMargin
-            anchors.leftMargin: root.barMargin
-            anchors.rightMargin: root.barMargin
-            height: root.barHeight
-            radius: Lib.Theme.radius
-            color: Lib.Theme.overlay
-            border.width: 1
-            border.color: Lib.Theme.alpha(Lib.Theme.border, 0.9)
-
-            // Plaatsaanduiding; wordt in stap 3 vervangen door de echte indeling.
-            Text {
-                anchors.centerIn: parent
-                text: "Simterlinux"
-                color: Lib.Theme.textMuted
-                font.pixelSize: Lib.Theme.fontSize
-                font.letterSpacing: 0.5
-            }
-        }
+    Bar {
+        testMode: root.testMode
+        backend: backendLoader.item
     }
 
     Component.onCompleted: {
         console.info("Simterlinux balk: testMode=" + root.testMode
-            + " hoogte=" + root.barHeight
-            + " marge=" + root.barMargin
+            + " sessie=" + root.sessionKind
+            + " hoogte=" + Lib.Config.bar.height
+            + " marge=" + Lib.Config.bar.margin
             + " config=" + Lib.Config.settingsPath);
     }
 }

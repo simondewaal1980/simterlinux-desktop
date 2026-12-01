@@ -66,13 +66,13 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | `bar/Module.qml` | Container voor een widgetgroep: padding, hover-achtergrond, klikafhandeling. |
 | `lib/Divider.qml` | Dunne scheidingslijn tussen widgetgroepen. |
 | `lib/IconButton.qml` | Icoonknop met hover-, actief- en tooltipstatus. |
-| `lib/PopupBase.qml` | Basis voor popups: ankert aan een balkitem, sluit op Escape/klik buiten, één popup tegelijk. |
+| `lib/PopupBase.qml` | Basis voor popups: ankert aan een balkitem, sluit op Escape/klik buiten, één popup tegelijk. Op X11 blijkt `PopupWindow` geen toetsenbordfocus te krijgen; herziening volgt bij stap 4. |
 
 ### Widgets
 
 | Bestand | Verantwoordelijkheid |
 | --- | --- |
-| `bar/Clock.qml` | Tijd en datum, klik opent een kalenderpopup (alleen weergave). |
+| `bar/Clock.qml` | Tijd en datum; een kalenderpopup volgt bij de popup-herziening. |
 | `bar/Workspaces.qml` | Tien werkbladen; gebruikt de actieve backend. |
 | `bar/Tray.qml` | System tray via SNI (`Quickshell.Services.SystemTray`). |
 | `bar/Weather.qml` | Compact weer voor Eindhoven; Open-Meteo met cache. |
@@ -211,10 +211,13 @@ readonly property var states       // [{ occupied: bool, urgent: bool }]
 
 signal changed()
 
-function focus(index: int)        // schakel naar werkblad
+function activate(index: int)     // schakel naar werkblad
 function next()                    // volgend werkblad
 function prev()                    // vorig werkblad
 ```
+
+De schakelfunctie heet `activate` en niet `focus`, omdat `Item` al een
+`focus`-eigenschap heeft; een functie met die naam is dan niet aanroepbaar.
 
 `Workspaces.qml` kent alleen dit contract. Welke implementatie wordt
 geladen, bepaalt `shell.qml` op basis van de sessie:
@@ -228,6 +231,12 @@ geladen, bepaalt `shell.qml` op basis van de sessie:
   `Hyprland.dispatch("workspace " + index)`.
 - **Testmodus / LXQt**: een statische backend met tien lege werkbladen, zodat
   de balk niet crasht als er geen WM-backend is.
+
+`shell.qml` herkent de sessie aan `HYPRLAND_INSTANCE_SIGNATURE`,
+`BSPWM_SOCKET` en `XDG_CURRENT_DESKTOP`/`XDG_SESSION_DESKTOP`/
+`DESKTOP_SESSION`. `SIMTER_WM=bspwm|hyprland` forceert een backend voor
+tests. Zonder herkenning of in testmodus blijft de statische terugval in
+`Workspaces.qml` actief.
 
 ## 7. Gegenereerde bestanden
 

@@ -1,10 +1,11 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-01
-Status: **stap 0, 1 en 2 klaar**. Stap 2 (QML-fundament) is op X11 getest in
-testmodus: de balk verschijnt op 150% schaal zonder de LXQt-sessie te
-verschuiven. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
-`fbdev=N`). Volgende actie: stap 3 (balklayout, klok en werkbladen).
+Status: **stap 0, 1, 2 en 3 klaar**. Stap 2 (QML-fundament) en stap 3
+(balklayout, klok, werkbladen) zijn op X11 in testmodus getest: de balk
+verschijnt op 150% schaal, de klok loopt en de WM-backends laden zonder
+QML-fouten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
+`fbdev=N`). Volgende actie: stap 4 (system tray en Bluetooth).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -47,7 +48,7 @@ verschuiven. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
 | 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
 | 1 | **klaar** (modeset-fix wacht op reboot) | Pakketten en NVIDIA controleren |
 | 2 | **klaar** | QML-fundament: thema, config, UI-bouwstenen |
-| 3 | open | Balklayout, klok en werkbladen |
+| 3 | **klaar** | Balklayout, klok en werkbladen |
 | 4 | open | System tray en Bluetooth |
 | 5 | open | Weer Eindhoven en updatetracker |
 | 6 | open | Volume, netwerk en powermenu |
@@ -233,6 +234,47 @@ Hyprland- en BSPWM-backend.
 - **Test:** X11-screenshot; klok loopt; klikken op werkbladen crasht niet.
 - **Klaar wanneer:** de balk de gewenste indeling en scheiding heeft.
 
+**Uitgevoerd 2026-12-01:**
+
+- Bestanden aangemaakt: `bar/Bar.qml`, `bar/Clock.qml`, `bar/Workspaces.qml`,
+  `lib/WorkspaceBackend.qml`, `lib/BspwmBackend.qml`,
+  `lib/HyprlandBackend.qml`; `bar/shell.qml` herschreven en `lib/qmldir`
+  uitgebreid.
+- `Bar.qml` is het `PanelWindow`: zwevend, 34 px hoog met 8 px marge,
+  linker werkbladgroep, gecentreerde klok met scheidingslijnen en een
+  tijdelijke “Simterlinux”-plaatsaanduiding rechts. In testmodus blijft
+  `exclusiveZone` 0.
+- `Clock.qml` toont `HH:mm` en de Nederlandse datum (bijv. `di 1 dec`) en
+  ververst elke seconde. De kalenderpopup is bewust teruggetrokken: een
+  `PopupWindow` krijgt op X11 geen toetsenbordfocus (Escape kwam in de
+  terminal terecht). `PopupBase` wordt bij stap 4 herzien naar een focusbare
+  `PanelWindow`.
+- Backendkeuze in `shell.qml` op basis van `HYPRLAND_INSTANCE_SIGNATURE`,
+  `BSPWM_SOCKET` en `XDG_CURRENT_DESKTOP`/`XDG_SESSION_DESKTOP`/
+  `DESKTOP_SESSION`; `SIMTER_WM=bspwm|hyprland` forceert een backend voor
+  tests. Zonder WM gebruikt `Workspaces.qml` tien statische werkbladen.
+- De schakelfunctie heet `activate()` in plaats van `focus()`: `Item` heeft
+  al een `focus`-eigenschap, waardoor een functie met die naam niet
+  aanroepbaar was (opgelost na de eerste kliktest).
+- `BspwmBackend.qml` leest namen, focus en bezette desktops met
+  `bspc query` en ververst op `bspc subscribe report`; zonder draaiende BSPWM
+  degradeert hij naar tien lege werkbladen en probeert hij het abonnement
+  elke 5 s opnieuw.
+- `HyprlandBackend.qml` gebruikt `Hyprland.workspaces.values`,
+  `Hyprland.focusedWorkspace` en `Hyprland.dispatch("workspace N")`; het is
+  het enige bestand met een Hyprland-import en wordt alleen onder Hyprland
+  geladen.
+- **Test:** `SIMTER_TEST=1 quickshell -p config/quickshell/bar` →
+  3840×75 px, geen QML-fouten, klok `21:56 di 1 dec`, LXQt-panel bleef
+  onderaan. Screenshot (tijdelijk): `/tmp/opencode/stap3-balk.png`.
+  Een synthetische klik op werkblad 4 logde
+  “testmodus, werkblad 4 heeft geen WM-backend”; het proces bleef leven.
+- `SIMTER_TEST=1 SIMTER_WM=bspwm`: backend laadt en overleeft zonder
+  draaiende BSPWM (geen QML-fouten). `SIMTER_WM=hyprland`: laadt met alleen
+  de verwachte waarschuwing dat `HYPRLAND_INSTANCE_SIGNATURE` ontbreekt.
+- **Klaar wanneer:** gehaald — de balk heeft de linker/midden/rechterindeling
+  met scheiding, een lopende klok en tien werkbladen.
+
 ### Stap 4 — System tray en Bluetooth
 **Resultaat:** tray met SNI-iconen en de bestaande Bluetooth-popup in de balk.
 
@@ -347,6 +389,10 @@ instellingentabs.
   `@` terugzetten; `@home` blijft daarbij intact.
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
   verschijnen mogelijk niet.
+- **Popups op X11:** een `PopupWindow` verschijnt wel, maar krijgt geen
+  toetsenbordfocus; Escape en klik-buiten werken dan niet. Bij stap 4 wordt
+  `PopupBase` daarom een focusbare `PanelWindow` met eigen positie en
+  expliciete sluitlogica.
 - **X11-struts:** BSPWM krijgt expliciete padding; niet vertrouwen op EWMH.
 - **Wallpaper als SVG:** `ColorQuantizer` moet dit aankunnen; anders een
   PNG-fallback of vast blauw palet.
@@ -396,3 +442,9 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   `config/quickshell/bar`; `bar/lib`-symlink voor de importbeperking van
   Quickshell 0.3.2; testmodus op X11 gecontroleerd (3840×75 px, geen
   QML-fouten, LXQt ongewijzigd); `scripts/dev-link.sh` echt uitgevoerd.
+- 2026-12-01: stap 3 afgerond. `Bar.qml`, `Clock.qml`, `Workspaces.qml` en de
+  BSPWM-/Hyprland-backends; backendkeuze via sessie-detectie met
+  `SIMTER_WM`-override; X11-test in testmodus (3840×75 px, klok loopt,
+  werkbladklik en beide backends crashen niet). Kalenderpopup uitgesteld
+  omdat `PopupWindow` op X11 geen focus krijgt; `PopupBase` wordt in stap 4
+  herzien.
