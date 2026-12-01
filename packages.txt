@@ -1,0 +1,37 @@
+# Simterlinux — systeempakketten (Debian sid)
+# Een pakket per regel; regels met # en lege regels worden genegeerd.
+# Installeren: pkexec ./scripts/install-packages.sh
+
+# Hyprland-sessie (Wayland)
+hyprland
+xdg-desktop-portal-hyprland
+xwayland
+hyprpaper
+hypridle
+hyprlock
+hyprpolkitagent
+
+# BSPWM-sessie (X11)
+bspwm
+sxhkd
+picom
+feh
+
+# Launchers en meldingen
+rofi
+wofi
+fnott
+dunst
+
+# Vergrendelen en screenshots
+i3lock
+xss-lock
+grim
+slurp
+wl-clipboard
+cliphist
+maim
+xclip
+
+# Dialogen
+zenity

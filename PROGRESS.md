@@ -1,9 +1,9 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-01
-Status: **stap 0 klaar** — veilige basis staat (back-ups, Git, mappen, docs).
-Volgende actie: stap 1 — pakketten en NVIDIA controleren; de gebruiker voert
-het installatiescript met sudo uit.
+Status: **stap 1 klaar** — pakketten geïnstalleerd; NVIDIA-fix staat in GRUB.
+Volgende actie: rebooten en controleren dat `nvidia_drm.modeset=1` actief is,
+daarna stap 2 (QML-fundament). Stap 2 kan ook vóór de reboot op X11.
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -44,7 +44,7 @@ het installatiescript met sudo uit.
 | Stap | Status | Onderwerp |
 | --- | --- | --- |
 | 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
-| 1 | open | Pakketten en NVIDIA controleren |
+| 1 | **klaar** (reboot open) | Pakketten en NVIDIA controleren |
 | 2 | open | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | open | Balklayout, klok en werkbladen |
 | 4 | open | System tray en Bluetooth |
@@ -131,6 +131,22 @@ vastgelegd.
   nvidia_drm.fbdev=1` toevoegen, GRUB/initramfs bijwerken en rebooten.
 - **Test:** `hyprctl version`, `bspwm -v`, `command -v quickshell`.
 - **Klaar wanneer:** pakketten aanwezig zijn en de NVIDIA-status bekend is.
+
+**Uitgevoerd 2026-12-01:**
+
+- `packages.txt` en `scripts/install-packages.sh` aangemaakt; alle 24 pakketten
+  geïnstalleerd via `pkexec` (apt-log:
+  `~/.local/state/simterlinux/stap-1.log`).
+- Aanwezig: Hyprland 0.57.2, BSPWM 0.9.12, picom 13, Quickshell 0.3.2.
+  `hyprctl version` meldt alleen dat Hyprland niet draait (verwacht op X11).
+- NVIDIA: driver 550.163.01, kernel 7.3.6+deb14-amd64. `nvidia_drm.modeset`
+  stond op `N`; GRUB is aangepast aan
+  `quiet nvidia_drm.modeset=1 nvidia_drm.fbdev=1`, initramfs en GRUB zijn
+  bijgewerkt. Back-up: `/etc/default/grub.bak-simterlinux-2026-12-01`.
+  Details: `docs/nvidia-status.md`.
+- **Open:** na de eerstvolgende reboot controleren dat
+  `cat /sys/module/nvidia_drm/parameters/modeset` `Y` geeft. Dit moet vóór
+  de eerste Hyprland-start (stap 8/12).
 
 ### Stap 2 — QML-fundament
 **Resultaat:** minimale balk-shell, statisch donker palet, gedeelde
@@ -303,3 +319,7 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   `~/.config/simterlinux/backup-2026-12-01/`; Git-repo gestart; mappenstructuur,
   `docs/architecture.md`, `scripts/dev-link.sh` en `.gitignore` toegevoegd;
   commit `0d08e5b` — “stap 0: veilige basis”. LXQt-config ongewijzigd.
+- 2026-12-01: stap 1 afgerond. `packages.txt` + `scripts/install-packages.sh`;
+  24 pakketten geïnstalleerd via polkit. NVIDIA `modeset=0` geconstateerd en
+  via GRUB opgelost (`nvidia_drm.modeset=1 nvidia_drm.fbdev=1`), initramfs en
+  GRUB bijgewerkt; reboot nog open. Details in `docs/nvidia-status.md`.
