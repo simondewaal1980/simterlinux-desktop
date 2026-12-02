@@ -1,15 +1,17 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0, 1, 2, 3, 4, 5 en 6 klaar**. Stap 2 (QML-fundament), stap 3
-(balklayout, klok, werkbladen), stap 4 (tray en Bluetooth), stap 5 (weer en
-updatetracker) en stap 6 (volume, netwerk en powermenu) zijn op X11 in
-testmodus getest: de balk verschijnt, de klok loopt, de SNI-tray toont de
-beschikbare iconen, de gedeelde Bluetooth-popup werkt, het weer voor Eindhoven
-komt binnen, de updateteller leest de apt-lijsten, het volume volgt wpctl, het
-netwerk toont de bekabelde verbinding en de powermenu vraagt om bevestiging.
-De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`, `fbdev=N`).
-Volgende actie: stap 7 (wallpaper/palette-engine en instellingen Thema/Balk).
+Status: **stap 0 t/m 7 klaar**. Stap 2 (QML-fundament), stap 3 (balklayout,
+klok, werkbladen), stap 4 (tray en Bluetooth), stap 5 (weer en updatetracker),
+stap 6 (volume, netwerk en powermenu) en stap 7 (wallpaper/palet en
+instellingen) zijn op X11 in testmodus getest: de balk verschijnt, de klok
+loopt, de SNI-tray toont de beschikbare iconen, de gedeelde Bluetooth-popup
+werkt, het weer voor Eindhoven komt binnen, de updateteller leest de
+apt-lijsten, het volume volgt wpctl, het netwerk toont de bekabelde verbinding,
+de powermenu vraagt om bevestiging en een wallpaperwissel kleurt de balk
+meteen mee. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
+`fbdev=N`).
+Volgende actie: stap 8 (Hyprland-configuratie).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -57,7 +59,7 @@ Volgende actie: stap 7 (wallpaper/palette-engine en instellingen Thema/Balk).
 | 4 | **klaar** | System tray en Bluetooth |
 | 5 | **klaar** | Weer Eindhoven en updatetracker |
 | 6 | **klaar** | Volume, netwerk en powermenu |
-| 7 | open | Wallpaper/palette-engine + instellingen Thema/Balk |
+| 7 | **klaar** | Wallpaper/palette-engine + instellingen Thema/Balk |
 | 8 | open | Hyprland-configuratie |
 | 9 | open | BSPWM-configuratie |
 | 10 | open | Instellingen voor BSPWM en Hyprland |
@@ -443,14 +445,53 @@ Hyprland- en BSPWM-backend.
 **Resultaat:** kleuren uit wallpaper, wallpaperkeuze en de eerste twee
 instellingentabs.
 
-- Bestanden: `Palette.qml`, `SettingsPopup.qml`, `scripts/set-wallpaper`.
-- `Palette.qml` gebruikt `ColorQuantizer` en schrijft `palette.json`.
-- Wallpaper-thumbnails uit systeem- en gebruikersmappen; “Bladeren…” via
-  zenity.
-- Tabs **Thema** en **Balk**.
-- **Test:** wallpaper wisselen in de testbalk; accent verandert;
-  `settings.json` en `palette.json` kloppen.
-- **Klaar wanneer:** de balk direct meeverandert met de wallpaper.
+**Uitgevoerd 2026-12-02:**
+
+- `lib/Palette.qml` toegevoegd als singleton. Het leest
+  `Config.wallpaper`; zonder keuze zoekt het de standaard Debian-wallpaper
+  (`ceratopsian`) via `find`/`realpath`. `ColorQuantizer` (diepte 4,
+  rescale 96) bepaalt de dominante kleuren. Daaruit worden achtergrond,
+  surfaces, randen, tekst en een accent met voldoende contrast afgeleid.
+  Het resultaat gaat meteen naar `Theme.applyPalette()` en wordt als
+  `~/.config/simterlinux/palette.json` bewaard.
+- `Theme.qml` kreeg `applyPalette()`. De bestandswatcher bleek na een
+  atomische vervanging van `palette.json` niet betrouwbaar af te gaan;
+  daarom geeft `Palette` het nieuwe palet direct door. De statische
+  fallback blijft werken als er geen bruikbaar palet is.
+- `bar/SettingsPopup.qml` toegevoegd: instellingenknop in de balk en een
+  popup met een zijbalk en de tabs **Thema** en **Balk**.
+  - Thema: wallpaper-thumbnails uit `/usr/share/wallpapers`,
+    `/usr/share/desktop-base/*-theme/wallpaper` en
+    `~/Pictures`/`~/Afbeeldingen`/`~/Wallpapers`/`~/.local/share/wallpapers`;
+    “Bladeren…” opent zenity; keuze markeren; accent uit wallpaper aan/uit;
+    fallbackaccent uit zes kleuren; paletvoorbeeld en “Palet opnieuw”.
+  - Balk: boven/onder, zwevend, hoogte 24–64 px, marge 0–32 px,
+    doorzichtigheid 40–100% en widgets aan/uit (behalve de
+    instellingenknop zelf, zodat die bereikbaar blijft).
+- `scripts/set-wallpaper` toegevoegd: `--list` geeft één geschikte
+  afbeelding per thema (grootste liggende resolutie, incl. SVG),
+  `--default` geeft de Debian-standaard en een pad past de wallpaper toe.
+  Onder X11 gebruikt het `feh --bg-fill --no-fehbg`, onder Hyprland
+  `hyprpaper`. Het script schrijft nooit naar `~/.config/lxqt` of
+  `~/.config/pcmanfm-qt`; `SIMTER_WALLPAPER_DRYRUN=1` logt alleen.
+- `bar/Bar.qml`: boven/onder-positie, zwevend/niet-zwevend, tray- en
+  instellingenzichtbaarheid via `Config`; de instellingenknop staat naast
+  de powermenu. `bar/shell.qml` kreeg IPC voor `toggleSettings`,
+  `setWallpaper(path)` en `settingsInfo`.
+- **Test:** `Palette` las de 2520×1080-ceratopsian-SVG en schreef een
+  palet (accent `#509ecd`); na een klik op de emerald-thumbnail veranderde
+  `settings.json` naar het emerald-pad en werd het accent `#2acbf4`, na
+  homeworld `#4158dd`. Met “Accent uit wallpaper” uit werd
+  `fallbackAccent` gebruikt; een groene swatch gaf `#4caf7d` en daarna
+  weer het wallpaperaccent. “Balk” wijzigde positie (boven/onder),
+  zwevend, hoogte 34→42→34 px en de weer-widget aan/uit, telkens direct
+  zichtbaar en in `settings.json`. “Bladeren…” opende zenity. Zowel
+  `quickshell -p config/quickshell/bar` als `quickshell -c simter-bar`
+  werken; geen QML-fouten. Logs: `~/.local/state/simterlinux/stap-7*.log`
+  en `~/.local/state/simterlinux/wallpaper.log`.
+- **Klaar wanneer:** gehaald — de balk en alle popups nemen direct de
+  kleuren van de gekozen wallpaper over; wallpaper, thema en balk zijn
+  vanuit de instellingenwidget te wijzigen.
 
 ### Stap 8 — Hyprland-configuratie
 **Resultaat:** volledige Hyprland-config.
@@ -524,8 +565,13 @@ instellingentabs.
   klik-buiten werken blijft afhankelijk van de focus die de windowmanager
   geeft; de ✕-knop en het balkicoon werken altijd.
 - **X11-struts:** BSPWM krijgt expliciete padding; niet vertrouwen op EWMH.
-- **Wallpaper als SVG:** `ColorQuantizer` moet dit aankunnen; anders een
-  PNG-fallback of vast blauw palet.
+- **Wallpaper als SVG:** in stap 7 getest met de Debian-SVG’s; `ColorQuantizer`
+  leest ze en levert bruikbare kleuren. Bij een onleesbaar bestand valt
+  `Palette` na 5 s terug op het donkere palet met `fallbackAccent`.
+- **Wallpaper onder LXQt:** de balk gebruikt `feh` en laat de
+  pcmanfm-qt-config bewust met rust; bij een volgende LXQt-start kan het
+  bureaublad zijn eigen wallpaper herstellen. Het palet in de balk volgt
+  altijd de keuze in `settings.json`.
 - **Updates:** de teller gebruikt de apt-lijsten; zonder recente
   `apt update` kan hij 0 tonen. Daarom is er een verversknop.
 - **Weer:** Open-Meteo kan onbereikbaar of traag zijn; de widget valt terug op

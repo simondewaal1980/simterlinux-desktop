@@ -137,6 +137,15 @@ Afgeleide helpers:
   pressed-varianten.
 - `Theme.radius`, `Theme.spacing`, `Theme.barHeight` — layoutconstanten.
 
+`Palette.qml` draait `ColorQuantizer` op de gekozen wallpaper (diepte 4,
+rescale 96). Het kiest een accent met voldoende saturatie en normaliseert dat
+naar een leesbare helderheid; achtergrond en surfaces krijgen dezelfde
+kleurtoon maar blijven donker. Het resultaat wordt naar `palette.json`
+geschreven én direct via `Theme.applyPalette()` doorgegeven, zodat de balk
+niet afhankelijk is van een bestandswatcher. Zonder bruikbare wallpaper of
+na 5 s zonder quantizerresultaat blijft het statische donkere palet met
+`appearance.fallbackAccent` gelden.
+
 Werkbladen gebruiken dezelfde rollen: actief = `accent`, bezet =
 `textMuted`, leeg = `border`, urgent = `warning`.
 
@@ -194,7 +203,7 @@ schrijver; ontbrekende sleutels krijgen de hieronder genoemde default.
 
 | Groep | Sleutels | Betekenis |
 | --- | --- | --- |
-| `wallpaper` | pad | Absolute pad naar de gekozen wallpaper. Leeg = systeemdefault. |
+| `wallpaper` | pad | Absolute pad naar de gekozen wallpaper. Leeg = systeemdefault (Debian `ceratopsian`, via `scripts/set-wallpaper --default`). |
 | `appearance` | `theme`, `accentFromWallpaper`, `fallbackAccent`, `scaling` | Donker thema, accent uit wallpaper of vaste kleur, UI-schaal (150%). |
 | `bar` | `position`, `floating`, `height`, `margin`, `opacity`, `widgets` | Plaatsing, zwevend uiterlijk, afmetingen en zichtbaarheid per widget. |
 | `wm` | `gapsIn`, `gapsOut`, `borderWidth`, `rounding` | Gedeelde vensteropmaak voor BSPWM en Hyprland. |
@@ -278,6 +287,21 @@ worden tijdens gebruik geschreven.
 
 Ontbreekt of faalt `palette.json`, dan gebruikt `Theme` het statische
 donkere palet uit §4. De balk blijft dus altijd leesbaar.
+
+`scripts/set-wallpaper` levert de kandidatenlijst (`--list`), de
+systeemstandaard (`--default`) en past een pad toe. Het kiest per
+Debian-themamap de grootste liggende afbeelding (SVG kan) en dedupliceert
+symlinks. Toepassen gebeurt met `feh --bg-fill --no-fehbg` op X11 en met
+`hyprctl hyprpaper` onder Hyprland. Het script schrijft bewust niet naar
+`~/.config/pcmanfm-qt/` of `~/.config/lxqt/`; onder LXQt kan het bureaublad
+bij een volgende start zijn eigen wallpaper herstellen, maar het palet van
+de balk volgt altijd `settings.json`. Met `SIMTER_WALLPAPER_DRYRUN=1` logt
+het script alleen.
+
+`SettingsPopup.qml` zoekt het script via `SIMTER_SET_WALLPAPER`,
+`~/.local/bin/simter-set-wallpaper`, het projectpad en
+`~/.config/simterlinux/scripts/set-wallpaper`. Stap 11 zet een stabiele
+installatielocatie en kan de omgevingsvariabele vastleggen.
 
 ## 8. Gegevensstroom
 

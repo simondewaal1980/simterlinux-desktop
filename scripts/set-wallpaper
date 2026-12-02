@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# set-wallpaper — wallpapers vinden en toepassen voor Simterlinux.
+#
+# Gebruik:
+#   scripts/set-wallpaper --list       # één bruikbare afbeelding per thema
+#   scripts/set-wallpaper --default    # het standaard (Debian) wallpaper
+#   scripts/set-wallpaper <pad>        # meteen toepassen
+#
+# Het script schrijft nooit naar ~/.config/pcmanfm-qt of ~/.config/lxqt.
+# Onder X11 gebruikt het feh; onder Hyprland hyprpaper. Zo verandert de
+# desktopachtergrond zonder de LXQt-configuratie aan te raken. De keuze zelf
+# wordt door Config.qml in ~/.config/simterlinux/settings.json bewaard.
+#
+# Omgevingsvariabelen:
+#   SIMTER_WALLPAPER_DRYRUN=1   alleen loggen, niets toepassen
+#   XDG_STATE_HOME              basis voor het logbestand
+
+set -euo pipefail
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/simterlinux"
+LOG="$STATE_DIR/wallpaper.log"
+mkdir -p "$STATE_DIR"
+
+log() {
+    printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG"
+}
+
+image_extensions=(
+    -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg'
+    -o -iname '*.webp' -o -iname '*.svg' -o -iname '*.bmp'
+)
+
+# Kies per map de grootste liggende afbeelding. Op die manier levert een
+# Debian-themamap één kandidaat in plaats van alle resoluties.
+best_in_dir() {
+    local dir="$1"
+    [[ -d "$dir" ]] || return 0
+
+    find -L "$dir" -maxdepth 4 -type f \( "${image_extensions[@]}" \) -print0 2>/dev/null |
+        while IFS= read -r -d '' file; do
+            local base score width height
+            base="$(basename "$file")"
+            score=0
+            if [[ "$base" =~ ([0-9]+)x([0-9]+) ]]; then
+                width="${BASH_REMATCH[1]}"
+                height="${BASH_REMATCH[2]}"
+                score=$((width * height))
+                # Staande afbeeldingen zijn voor een liggend scherm minder geschikt.
+                (( height > width )) && score=$((score / 2))
+            else
+                # Zonder resolutie in de naam: gebruik de bestandsgrootte.
+                score=$(stat -c '%s' "$file" 2>/dev/null || echo 0)
+            fi
+            printf '%s\t%s\n' "$score" "$file"
+        done |
+        sort -rn |
+        head -n 1 |
+        cut -f 2-
+}
+
+list_wallpapers() {
+    local dir file
+
+    # Debian-thema's. /usr/share/wallpapers bevat symlinks naar desktop-base.
+    # Vergrendelschermen zijn geen wallpapers.
+    for dir in /usr/share/wallpapers/*/; do
+        [[ "$dir" == *[Ll]ock[Ss]creen* ]] && continue
+        file="$(best_in_dir "$dir")"
+        [[ -n "$file" ]] && printf '%s\n' "$file"
+    done
+
+    # Wallpapers zonder /usr/share/wallpapers-symlink.
+    for dir in /usr/share/desktop-base/*-theme/wallpaper/; do
+        file="$(best_in_dir "$dir")"
+        [[ -n "$file" ]] && printf '%s\n' "$file"
+    done
+
+    # Eigen afbeeldingen. Beperk de diepte zodat een grote fotomap snel blijft.
+    for dir in "$HOME/Pictures" "$HOME/Afbeeldingen" "$HOME/Wallpapers" \
+               "$HOME/.local/share/wallpapers"; do
+        [[ -d "$dir" ]] || continue
+        find -L "$dir" -maxdepth 4 -type f \( "${image_extensions[@]}" \) 2>/dev/null
+    done
+}
+
+# Dedupliceer op het echte pad: ceratopsian en ceratopsian_wallpaper wijzen
+# naar dezelfde map.
+dedupe() {
+    local file real
+    while IFS= read -r file; do
+        [[ -n "$file" ]] || continue
+        real="$(realpath -e -- "$file" 2>/dev/null || printf '%s' "$file")"
+        printf '%s\n' "$real"
+    done | awk '!seen[$0]++'
+}
+
+default_wallpaper() {
+    local file
+    # De huidige Debian-desktop gebruikt ceratopsian; probeer die eerst.
+    for dir in /usr/share/wallpapers/ceratopsian \
+               /usr/share/wallpapers/ceratopsian_wallpaper; do
+        file="$(best_in_dir "$dir")"
+        [[ -n "$file" ]] && { realpath -e -- "$file"; return 0; }
+    done
+    list_wallpapers | dedupe | head -n 1
+}
+
+apply_wallpaper() {
+    local path="$1"
+
+    if [[ ! -f "$path" ]]; then
+        echo "Wallpaper niet gevonden: $path" >&2
+        log "fout: niet gevonden: $path"
+        return 1
+    fi
+
+    if [[ "${SIMTER_WALLPAPER_DRYRUN:-0}" == "1" ]]; then
+        echo "dry-run: $path"
+        log "dry-run: $path"
+        return 0
+    fi
+
+    # Hyprland: hyprpaper laadt de afbeelding en zet hem op alle outputs.
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] \
+            && command -v hyprctl >/dev/null 2>&1; then
+        if hyprctl hyprpaper listloaded >/dev/null 2>&1; then
+            hyprctl hyprpaper unload all >/dev/null 2>&1 || true
+            hyprctl hyprpaper preload "$path" >/dev/null 2>&1 || true
+            hyprctl hyprpaper wallpaper ",$path" >/dev/null 2>&1 || true
+            log "hyprpaper: $path"
+            printf '%s\n' "$path"
+            return 0
+        fi
+    fi
+
+    # X11 (LXQt, BSPWM): feh zet de root-pixmap. --no-fehbg voorkomt dat feh
+    # een eigen ~/.fehbg aanmaakt; de keuze staat in settings.json.
+    if command -v feh >/dev/null 2>&1 && [[ -n "${DISPLAY:-}" ]]; then
+        feh --bg-fill --no-fehbg "$path" >/dev/null 2>&1
+        log "feh: $path"
+        printf '%s\n' "$path"
+        return 0
+    fi
+
+    # Overige Wayland-compositors met swaybg (indien actief).
+    if command -v swaybg >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+        pkill -x swaybg >/dev/null 2>&1 || true
+        swaybg -m fill -i "$path" >/dev/null 2>&1 &
+        log "swaybg: $path"
+        printf '%s\n' "$path"
+        return 0
+    fi
+
+    echo "Geen wallpaper-backend gevonden (feh, hyprpaper of swaybg)" >&2
+    log "fout: geen backend voor $path"
+    return 1
+}
+
+case "${1:-}" in
+    --list)
+        list_wallpapers | dedupe
+        ;;
+    --default)
+        default_wallpaper
+        ;;
+    ""|-h|--help)
+        awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
+        exit 0
+        ;;
+    --*)
+        echo "Onbekende optie: $1" >&2
+        exit 2
+        ;;
+    *)
+        apply_wallpaper "$1"
+        ;;
+esac

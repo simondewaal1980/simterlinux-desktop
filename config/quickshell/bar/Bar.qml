@@ -26,14 +26,18 @@ PanelWindow {
 
     readonly property int barHeight: Lib.Config.bar.height
     readonly property int barMargin: Lib.Config.bar.margin
+    readonly property bool atBottom: Lib.Config.bar.position === "bottom"
+    readonly property bool floating: Lib.Config.bar.floating !== false
+    readonly property int edge: root.floating ? root.barMargin : 0
 
     anchors {
-        top: true
+        top: !root.atBottom
+        bottom: root.atBottom
         left: true
         right: true
     }
 
-    implicitHeight: root.barHeight + root.barMargin * 2
+    implicitHeight: root.barHeight + root.edge * 2
     exclusiveZone: root.testMode ? 0 : implicitHeight
     exclusionMode: root.testMode ? ExclusionMode.Ignore : ExclusionMode.Normal
     aboveWindows: true
@@ -43,18 +47,15 @@ PanelWindow {
     Rectangle {
         id: surface
 
-        anchors {
-            top: parent.top
-            left: parent.left
-            right: parent.right
-            topMargin: root.barMargin
-            leftMargin: root.barMargin
-            rightMargin: root.barMargin
-        }
+        x: root.edge
+        y: root.atBottom
+            ? parent.height - root.barHeight - root.edge
+            : root.edge
+        width: parent.width - root.edge * 2
         height: root.barHeight
-        radius: Lib.Theme.radius
+        radius: root.floating ? Lib.Theme.radius : 0
         color: Lib.Theme.alpha(Lib.Theme.background, Lib.Config.bar.opacity)
-        border.width: 1
+        border.width: root.floating ? 1 : 0
         border.color: Lib.Theme.alpha(Lib.Theme.border, 0.9)
     }
 
@@ -133,6 +134,7 @@ PanelWindow {
 
             Tray {
                 id: tray
+                visible: Lib.Config.bar.widgets.tray
             }
 
             Module {
@@ -152,6 +154,11 @@ PanelWindow {
             Lib.Divider {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: tray.visible || bluetoothGroup.visible
+            }
+
+            SettingsPopup {
+                id: settingsPopup
+                popupGroup: popupGroup
             }
 
             PowerMenu {
@@ -216,6 +223,18 @@ PanelWindow {
 
     function togglePower() {
         powerPopup.togglePopup();
+    }
+
+    function toggleSettings() {
+        settingsPopup.togglePopup();
+    }
+
+    function setWallpaper(path) {
+        settingsPopup.selectWallpaper(path);
+    }
+
+    function settingsInfo() {
+        return settingsPopup.paletteInfo();
     }
 
     function powerAction(name, confirm) {
@@ -293,6 +312,7 @@ PanelWindow {
         updates.closePopup();
         volume.closePopup();
         network.closePopup();
+        settingsPopup.closePopup();
         powerPopup.closePopup();
     }
 }

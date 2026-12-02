@@ -124,6 +124,18 @@ ShellRoot {
             bar.togglePower();
         }
 
+        function toggleSettings() {
+            bar.toggleSettings();
+        }
+
+        function setWallpaper(path: string) {
+            bar.setWallpaper(path);
+        }
+
+        function settingsInfo() {
+            return bar.settingsInfo();
+        }
+
         function powerAction(name: string, confirm: bool) {
             bar.powerAction(name, confirm);
         }

@@ -40,10 +40,17 @@ Singleton {
     function reload() {
         try {
             const parsed = JSON.parse(paletteFile.text());
-            root.palette = (parsed !== null && typeof parsed === "object") ? parsed : ({});
+            root.applyPalette(parsed);
         } catch (e) {
             root.palette = ({});
         }
+    }
+
+    // Palette.qml schrijft palette.json en geeft het resultaat meteen door.
+    // Zo hoeft de balk niet te wachten op een bestandswatcher (die na een
+    // atomische vervanging soms niet afgaat).
+    function applyPalette(value) {
+        root.palette = (value !== null && typeof value === "object") ? value : ({});
     }
 
     function pick(key, fallback) {
