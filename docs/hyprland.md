@@ -207,7 +207,14 @@ scripts/simter-wm-settings --dry-run
 scripts/simter-wm-settings --write
 ```
 
-## Later
+## Installatie (stap 11)
 
-Stap 11 zet deze map (of een symlink) in `~/.config/hypr/` en voegt de
-Hyprland-sessie toe aan SDDM.
+`install.sh` zet deze map (of een kopie) in `~/.config/hypr/` en maakt
+`hyprland-simterlinux.desktop`, dat via `~/.local/bin/simter-hyprland-session`
+de sessie-identiteit zet en daarna `start-hyprland` start. Zonder `--system`
+komt het bestand in `~/.local/share/wayland-sessions`; met
+`sudo ./install.sh --system` in `/usr/local/share/wayland-sessions`, waar
+SDDM het standaard leest. Het bestaande `hyprland.desktop` blijft ook werken,
+omdat Hyprland `~/.config/hypr/hyprland.lua` automatisch leest.
+
+Zie `docs/install.md` voor installeren, kopiëren, back-ups en terugdraaien.

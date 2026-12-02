@@ -1,7 +1,7 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0 t/m 10 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
+Status: **stap 0 t/m 11 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
 getest: de balk verschijnt, de klok loopt, de SNI-tray toont de beschikbare
 iconen, de gedeelde Bluetooth-popup werkt, het weer voor Eindhoven komt
 binnen, de updateteller leest de apt-lijsten, het volume volgt wpctl, het
@@ -10,11 +10,14 @@ een wallpaperwissel kleurt de balk meteen mee. Stap 8 (Hyprland-configuratie)
 is statisch gevalideerd met `Hyprland --verify-config`; stap 9 (BSPWM) met
 `sh -n`, `sxhkd`, `xrdb`, `picom --diagnostics` en een stub-test van
 `bspwmrc`. Stap 10 genereert de WM-configs vanuit de testbalk en past ze
-met stub-`bspc`/`hyprctl` live toe. De echte sessietest volgt in stap 12. De
+met stub-`bspc`/`hyprctl` live toe. Stap 11 levert `install.sh` en
+`uninstall.sh`: symlinks of kopieën, back-ups, manifest, sessiekeuze en een
+geteste rollback; de LXQt-configuratie en Bluetooth-autostart bleven
+ongewijzigd. De echte sessietest volgt in stap 12. De
 NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
 `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot-verificatie is geslaagd:
 `modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo` melden 620.70.10.
-Volgende actie: stap 11 (installer, sessiekeuze en LXQt-behoud).
+Volgende actie: stap 12 (eindtest in LXQt, BSPWM en Hyprland + README).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -67,7 +70,7 @@ Volgende actie: stap 11 (installer, sessiekeuze en LXQt-behoud).
 | 8 | **klaar** | Hyprland-configuratie |
 | 9 | **klaar** | BSPWM-configuratie |
 | 10 | **klaar** | Instellingen voor BSPWM en Hyprland |
-| 11 | open | Installer, sessiekeuze en LXQt-behoud |
+| 11 | **klaar** | Installer, sessiekeuze en LXQt-behoud |
 | 12 | open | Eindtest en documentatie |
 
 ## Stap 0 — checklist
@@ -687,15 +690,50 @@ instellingentabs.
 - **Klaar wanneer:** gehaald — beide WM’s zijn via de widget in te stellen;
   de echte sessietest volgt in stap 12.
 
-### Stap 11 — Installer, sessiekeuze en LXQt-behoud
+### Stap 11 — Installer, sessiekeuze en LXQt-behoud — **klaar**
 **Resultaat:** definitieve `install.sh` en `uninstall.sh`.
 
-- Back-ups, symlinks/kopieën, `bspwm-simterlinux.desktop`,
-  Hyprland-sessie, idempotent installeren.
-- LXQt-panel en bestaande Bluetooth-autostart blijven functioneren.
-- **Test:** dry-run, installatie, symlinks controleren, LXQt nog starten,
-  rollback testen.
-- **Klaar wanneer:** installeren en terugdraaien zonder handwerk werkt.
+- [x] `install.sh` in de repo: symlinks (standaard) of kopieën (`--copy`)
+  naar `~/.config/{quickshell/simter-bar,quickshell/lib,quickshell/bluetooth,
+  hypr,bspwm,picom}`.
+- [x] Scripts als `~/.local/bin/simter-{set-wallpaper,wm-settings,
+  update-check,bspwm-session,hyprland-session}`.
+- [x] `bspwm-simterlinux.desktop` en `hyprland-simterlinux.desktop`, met
+  `--system` naar `/usr/local/share/{xsessions,wayland-sessions}` en anders
+  naar de gebruikersmap.
+- [x] Nieuwe wrapper `config/hypr/simterlinux-session`; de BSPWM-wrapper
+  bestond al. Beide zetten de sessie-identiteit; Hyprland schaalt via de
+  compositor, BSPWM via `QT_SCALE_FACTOR`/`GDK_SCALE`.
+- [x] `bspwmrc` zet dezelfde 150%-schaal als de sessie via het standaard
+  `bspwm.desktop` start, zodat ook dat SDDM-item bruikbaar blijft.
+- [x] Back-ups en een manifest in
+  `~/.local/state/simterlinux/install/`; bestaande, correcte links krijgen
+  `kept` en worden niet verwijderd.
+- [x] `uninstall.sh` draait terug, inclusief `--system` en optioneel
+  `--purge`; zonder manifest verwijdert het alleen herkenbare symlinks en
+  sessiebestanden.
+- [x] LXQt blijft intact: `~/.config/lxqt`, `~/.config/pcmanfm-qt` en
+  `~/.config/autostart/quickshell-bluetooth.desktop` worden nooit
+  geschreven.
+- [x] `docs/install.md` toegevoegd; `docs/bspwm.md` en `docs/hyprland.md`
+  bijgewerkt.
+- **Test:** `bash -n` voor beide scripts en de wrappers, `sh -n` voor
+  `bspwmrc`; dry-run op de echte home. In tijdelijke HOME’s: symlink- en
+  kopieerinstallatie, herinstallatie zonder extra back-ups of
+  manifestwijziging, en `uninstall.sh` met herstel van een bestaande
+  `~/.config/hypr` en byte-for-byte gelijke LXQt-bestanden. Met een
+  user-namespace en bind-mount op `/usr/local/share` zijn `--system` en
+  `uninstall.sh --system` getest. Daarna echt geïnstalleerd: alle links,
+  scripts en sessiebestanden aanwezig; `Hyprland --verify-config` geeft
+  `config ok`, `picom --diagnostics` exit 0, de balk laadt via
+  `quickshell -c simter-bar` en de LXQt-Bluetooth-host via
+  `quickshell -c bluetooth`. De standaard-BSPWM-start geeft via `bspwmrc`
+  `QT_SCALE_FACTOR=1.5`, `GDK_SCALE=2`, `GDK_DPI_SCALE=0.75`.
+- **Klaar wanneer:** gehaald — installeren en terugdraaien werken zonder
+  handwerk. De sessiebestanden staan na de gebruikersinstallatie in
+  `~/.local/share/...`; `sudo ./install.sh --system` zet ze in
+  `/usr/local/share/...` voor SDDM. De bestaande distributie-items werken
+  intussen ook met de geïnstalleerde configuratie.
 
 ### Stap 12 — Eindtest en documentatie
 **Resultaat:** bewezen desktop op X11, BSPWM en Hyprland + README.
@@ -726,7 +764,8 @@ instellingentabs.
 - **hyprpaper en SVG:** de Debian-standaardwallpaper is een SVG.
   `scripts/set-wallpaper` geeft hem onder Hyprland aan hyprpaper; of
   hyprpaper 0.8.5 SVG rechtstreeks rendert, blijkt in stap 12. Zo niet, dan
-  converteert de installer (stap 11) de wallpaper naar PNG.
+  wordt de wallpaper in stap 12 naar PNG geconverteerd (of krijgt de
+  installer daarvoor een optie).
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
   verschijnen mogelijk niet. Menu’s lopen via `QsMenuAnchor` en hebben een
   werkende DBusMenu-implementatie van de app nodig.
@@ -761,6 +800,7 @@ instellingentabs.
 ## Handige paden
 
 - Project: `/home/simon/projecten/Simterlinux`
+- Installer: `install.sh` / `uninstall.sh` (uitleg: `docs/install.md`)
 - Quickshell-bron: `config/quickshell/bar`
 - Gedeelde QML: `config/quickshell/lib`
 - Bestaande Bluetooth-widget: `~/.config/quickshell/bluetooth`
@@ -768,6 +808,7 @@ instellingentabs.
 - BSPWM: `~/.config/bspwm`
 - Picom: `~/.config/picom`
 - Logs: `~/.local/state/simterlinux/`
+- Installatiemanifest: `~/.local/state/simterlinux/install/manifest.tsv`
 - Back-ups: `~/.config/simterlinux/backup-<datum>/`
 
 ## Herstartprompt
@@ -871,3 +912,17 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   `SIMTER_SCALING`. Getest via IPC in de testbalk, stub-WM’s,
   `Hyprland --verify-config`, `sh -n`/`bash -n` en een stub-`bspwmrc`
   (top 18, bottom 74, radius 12). Documentatie bijgewerkt.
+- 2026-12-02: stap 11 afgerond. `install.sh` (symlinks of `--copy`,
+  `--dry-run`, `--system`) en `uninstall.sh` (manifest, back-ups, `--system`,
+  `--purge`) toegevoegd; nieuwe Hyprland-wrapper
+  `config/hypr/simterlinux-session`; `bspwmrc` zet de 150%-schaal ook bij
+  het standaard-SDDM-item. Sessiebestanden voor BSPWM en Hyprland, scripts in
+  `~/.local/bin`, manifest in `~/.local/state/simterlinux/install/`.
+  Getest: dry-run, symlink- en kopieerinstallatie, idempotente herinstallatie,
+  rollback met herstel van bestaande config, LXQt-bestanden ongewijzigd,
+  `--system` in een user-namespace, `Hyprland --verify-config`,
+  `picom --diagnostics`, balk en Bluetooth-host. Documentatie:
+  `docs/install.md`, `docs/bspwm.md`, `docs/hyprland.md`.
+  De gebruikerssessies staan in `~/.local/share`; voor SDDM is eenmalig
+  `sudo ./install.sh --system` nodig. De bestaande `bspwm.desktop` en
+  `hyprland.desktop` werken al met de geïnstalleerde configuratie.

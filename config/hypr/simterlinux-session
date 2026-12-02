@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Simterlinux — Hyprland-sessiestart.
+#
+# Deze wrapper geeft de sessie een eigen identiteit voor sessiedetectie en
+# start daarna Hyprland via dezelfde launcher als de distributie gebruikt.
+# De Hyprland-config staat in ~/.config/hypr (of in de repo tijdens de
+# ontwikkeling); Hyprland leest daar automatisch hyprland.lua.
+#
+# Bewust GEEN QT_SCALE_FACTOR/GDK_SCALE: de compositor schaalt de monitor al
+# op 150% (zie docs/hyprland.md). Dubbele scaling maakt apps te groot.
+
+set -euo pipefail
+
+export XDG_CURRENT_DESKTOP="Hyprland:Simterlinux"
+export XDG_SESSION_DESKTOP="hyprland-simterlinux"
+export DESKTOP_SESSION="hyprland-simterlinux"
+
+if command -v start-hyprland >/dev/null 2>&1; then
+    exec start-hyprland "$@"
+fi
+
+exec Hyprland "$@"

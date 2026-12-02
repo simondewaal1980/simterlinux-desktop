@@ -21,6 +21,23 @@ XRESOURCES="$BSPWM_DIR/Xresources"
 
 [ -r "$THEME_FILE" ] && . "$THEME_FILE"
 
+# Als BSPWM via het standaard bspwm-item van SDDM start (dus zonder
+# simterlinux-session), zet hier dezelfde 150%-schaal. De export geldt voor
+# de balk en alle processen die bspwmrc verder start. Via de wrapper zijn
+# deze variabelen al gezet en blijft dit blok overgeslagen.
+if [ -z "${QT_SCALE_FACTOR:-}" ]; then
+    simter_scale=${SIMTER_SCALING:-1.5}
+    gdk_scale=$(LC_ALL=C awk -v scale="$simter_scale" 'BEGIN { print (scale >= 1.25 ? 2 : 1) }')
+    gdk_dpi=$(LC_ALL=C awk -v scale="$simter_scale" -v step="$gdk_scale" 'BEGIN { printf "%.3f", scale / step }')
+    export QT_SCALE_FACTOR="$simter_scale"
+    export QT_AUTO_SCREEN_SCALE_FACTOR=0
+    export GDK_SCALE="$gdk_scale"
+    export GDK_DPI_SCALE="$gdk_dpi"
+fi
+if [ -z "${XDG_CURRENT_DESKTOP:-}" ]; then
+    export XDG_CURRENT_DESKTOP="BSPWM:Simterlinux"
+fi
+
 # ---------------------------------------------------------------- defaults
 
 SIMTER_GAPS_IN=${SIMTER_GAPS_IN:-5}

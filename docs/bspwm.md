@@ -171,13 +171,23 @@ sneltoetsen) volgt in stap 12, samen met Hyprland en LXQt.
 
 ## Stap 11 en verder
 
-De installer van stap 11:
+De installer van stap 11 (`install.sh` / `uninstall.sh` in de repo) doet het
+installatiewerk:
 
-- koppelt of kopieert `config/bspwm` naar `~/.config/bspwm`;
-- legt `config/picom/picom.conf` op `~/.config/picom/picom.conf`;
-- maakt `bspwm-simterlinux.desktop` dat `simterlinux-session` start;
-- zorgt dat `quickshell -c simter-bar` en `scripts/set-wallpaper` vindbaar
-  zijn (of zet `SIMTER_SET_WALLPAPER`).
+- koppelt of kopieert `config/bspwm` naar `~/.config/bspwm` en
+  `config/picom/picom.conf` naar `~/.config/picom/picom.conf`;
+- plaatst de scripts als `~/.local/bin/simter-*`;
+- maakt `bspwm-simterlinux.desktop`, dat `simter-bspwm-session` start;
+- zet de wallpaper- en WM-scripts vindbaar, zodat `SIMTER_SET_WALLPAPER`
+  niet nodig is;
+- schrijft meteen de gegenereerde `theme.sh`.
+
+Zonder `--system` komen de sessiebestanden in `~/.local/share/xsessions`;
+SDDM leest die map standaard niet. `sudo ./install.sh --system` zet ze in
+`/usr/local/share/xsessions`. Het bestaande `bspwm.desktop` blijft werken:
+BSPWM leest `~/.config/bspwm/bspwmrc`, en dat bestand zet nu ook zelf de
+150%-schaal als de sessie niet via `simterlinux-session` is gestart. Details
+en de terugdraai-instructies staan in `docs/install.md`.
 
 De instellingenwidget van stap 10 schrijft `generated/theme.sh` en past
 draaiende BSPWM live aan met `bspc config`.
