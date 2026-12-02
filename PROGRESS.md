@@ -1,20 +1,20 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0 t/m 7 klaar**. Stap 2 (QML-fundament), stap 3 (balklayout,
-klok, werkbladen), stap 4 (tray en Bluetooth), stap 5 (weer en updatetracker),
-stap 6 (volume, netwerk en powermenu) en stap 7 (wallpaper/palet en
-instellingen) zijn op X11 in testmodus getest: de balk verschijnt, de klok
-loopt, de SNI-tray toont de beschikbare iconen, de gedeelde Bluetooth-popup
-werkt, het weer voor Eindhoven komt binnen, de updateteller leest de
-apt-lijsten, het volume volgt wpctl, het netwerk toont de bekabelde verbinding,
-de powermenu vraagt om bevestiging en een wallpaperwissel kleurt de balk
-meteen mee. De NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB
-staat op `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De eerste 620-boot gaf een
-zwart scherm met cursor doordat de GLX-symlink van het 620-pakket ontbrak; die
-is in `@` hersteld. De reboot-verificatie (`modeset=Y`, `fbdev=N`,
-`nvidia-smi` en `glxinfo` 620) staat nog open.
-Volgende actie: na de geslaagde 620-boot stap 8 (Hyprland-configuratie).
+Status: **stap 0 t/m 8 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
+getest: de balk verschijnt, de klok loopt, de SNI-tray toont de beschikbare
+iconen, de gedeelde Bluetooth-popup werkt, het weer voor Eindhoven komt
+binnen, de updateteller leest de apt-lijsten, het volume volgt wpctl, het
+netwerk toont de bekabelde verbinding, de powermenu vraagt om bevestiging en
+een wallpaperwissel kleurt de balk meteen mee. Stap 8 (Hyprland-configuratie)
+is statisch gevalideerd met `Hyprland --verify-config`; de echte sessietest
+volgt in stap 12. De NVIDIA-driver is op
+2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
+`nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot-verificatie is geslaagd:
+`modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo` melden 620.70.10. De
+Hyprland-config is statisch gevalideerd met `--verify-config`; de echte
+sessietest volgt in stap 12.
+Volgende actie: stap 9 (BSPWM-configuratie).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -47,23 +47,24 @@ Volgende actie: na de geslaagde 620-boot stap 8 (Hyprland-configuratie).
 - Bestaande Bluetooth-popup: `~/.config/quickshell/bluetooth/` is sinds stap 4
   een host rond de gedeelde `lib/BluetoothPopup.qml`; dezelfde popup wordt in
   de balk gebruikt.
-- Hyprland 0.57.2 en bspwm 0.9.12 zijn beschikbaar in apt maar nog niet
-  geïnstalleerd.
-- NVIDIA KMS/modeset moet vóór de eerste Hyprland-start gecontroleerd worden.
+- Hyprland 0.57.2 en bspwm 0.9.12 zijn geïnstalleerd. Hyprland 0.55 en later
+  verkiezen `hyprland.lua` boven de oude `hyprland.conf`; Simterlinux gebruikt
+  daarom de Lua-config (zie `docs/hyprland.md`).
+- NVIDIA KMS/modeset is gecontroleerd: `modeset=Y`, `fbdev=N`.
 
 ## Statusoverzicht
 
 | Stap | Status | Onderwerp |
 | --- | --- | --- |
 | 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
-| 1 | **klaar** (620 + GLX-fix; wacht op reboot-verificatie) | Pakketten en NVIDIA controleren |
+| 1 | **klaar** | Pakketten en NVIDIA controleren |
 | 2 | **klaar** | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | **klaar** | Balklayout, klok en werkbladen |
 | 4 | **klaar** | System tray en Bluetooth |
 | 5 | **klaar** | Weer Eindhoven en updatetracker |
 | 6 | **klaar** | Volume, netwerk en powermenu |
 | 7 | **klaar** | Wallpaper/palette-engine + instellingen Thema/Balk |
-| 8 | open | Hyprland-configuratie |
+| 8 | **klaar** | Hyprland-configuratie |
 | 9 | open | BSPWM-configuratie |
 | 10 | open | Instellingen voor BSPWM en Hyprland |
 | 11 | open | Installer, sessiekeuze en LXQt-behoud |
@@ -156,9 +157,9 @@ vastgelegd.
   `quiet nvidia_drm.modeset=1 nvidia_drm.fbdev=1`, initramfs en GRUB zijn
   bijgewerkt. Back-up: `/etc/default/grub.bak-simterlinux-2026-12-01`.
   Details: `docs/nvidia-status.md`.
-- **Open:** na de eerstvolgende reboot controleren dat
-  `cat /sys/module/nvidia_drm/parameters/modeset` `Y` geeft. Dit moet vóór
-  de eerste Hyprland-start (stap 8/12).
+- **Afgerond 2026-12-02:** na de reboot gaf
+  `cat /sys/module/nvidia_drm/parameters/modeset` `Y`; zie de 620-sectie
+  hieronder.
 
 **Opnieuw uitgevoerd 2026-12-01, na de zwarte-schermrollback:**
 
@@ -206,8 +207,9 @@ vastgelegd.
   ontbrak de symlink
   `libglxserver_nvidia.so -> libglxserver_nvidia.so.620.70.10`. Die is
   hersteld; `scripts/install-nvidia-driver.sh` controleert hem nu ook.
-- **Open:** na de reboot `modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo`
-  620 controleren. Zie `docs/nvidia-status.md`.
+- **Afgerond 2026-12-02:** de reboot is geslaagd; `modeset=Y`, `fbdev=N`,
+  `nvidia-smi` meldt 620.70.10 en `glxinfo -B` meldt
+  “4.6.0 NVIDIA 620.70.10”. Zie `docs/nvidia-status.md`.
 
 ### Stap 2 — QML-fundament
 **Resultaat:** minimale balk-shell, statisch donker palet, gedeelde
@@ -524,14 +526,69 @@ instellingentabs.
 ### Stap 8 — Hyprland-configuratie
 **Resultaat:** volledige Hyprland-config.
 
-- Bestanden: `config/hypr/hyprland.conf`, `config/hypr/conf.d/*`,
-  `hyprpaper.conf`, `hypridle.conf`, `hyprlock.conf`,
-  `generated/theme.conf`, `generated/monitor.conf`.
+- Bestanden: `config/hypr/hyprland.lua`, `config/hypr/conf.d/*.lua`,
+  `hyprpaper.conf`, `hypridle.conf`, `hyprlock.conf`; de runtime-bestanden
+  `generated/theme.lua` en `generated/monitor.lua` (niet in Git).
 - 150%-monitor, NVIDIA-env, gaps, ronding, blur, sneltoetsen, autostart van
   balk/hyprpaper/hypridle/hyprlock/hyprpolkitagent/fnott/cliphist.
 - **Test:** config-syntax/`Hyprland --verify-config`; echte test in stap 12.
 - **Klaar wanneer:** de config statisch valide is en de NVIDIA-vereisten
   gedocumenteerd zijn.
+
+**Uitgevoerd 2026-12-02:**
+
+- Eerst de reboot-verificatie afgerond: `nvidia_drm.modeset=Y`,
+  `nvidia_drm.fbdev=N`, `nvidia-smi` 620.70.10 en `glxinfo -B` met
+  “4.6.0 NVIDIA 620.70.10”. De 620-driver werkt.
+- **Lua in plaats van hyprlang:** Hyprland 0.57.2 verkiest `hyprland.lua`
+  boven `hyprland.conf` (sinds 0.55; de oude syntax verdwijnt na enkele
+  releases). De config is daarom in Lua geschreven. `hyprland.lua` bepaalt
+  de configmap uit het pad van het bestand zelf en laadt daarna
+  `generated/theme.lua`, `generated/monitor.lua` en `conf.d/*.lua`.
+- `conf.d/environment.lua`: Wayland/Qt-variabelen (geen `QT_SCALE_FACTOR`,
+  want de monitor schaalt al 150%) en NVIDIA-variabelen
+  (`LIBVA_DRIVER_NAME`, `__GLX_VENDOR_LIBRARY_NAME`, `GBM_BACKEND`,
+  `NVD_BACKEND`).
+- `hyprland.lua` schaalt elke monitor met een catch-all
+  `preferred/auto/1.5`, zodat ook zonder `generated/monitor.lua` alles op
+  150% staat; de NVIDIA-connector heet in sysfs `HDMI-A-3`, maar een vaste
+  naam volgt in stap 10/12 na `hyprctl monitors`.
+- De standaardwaarden voor accent, randen, gaps en rounding (gelijk aan het
+  donkere Theme-palet) staan in `hyprland.lua`; `generated/theme.lua` is
+  optioneel en wordt door stap 10 geschreven.
+- `conf.d/general.lua`: gaps 5/12, rand 2 px, rounding 8, gradient-rand in
+  het accent, blur, schaduw, dwindle en korte animaties.
+- `conf.d/input.lua`: `us`-layout (gelijk aan de X11-instelling), touchpad
+  met tap-to-click en een drietingergebaar voor werkbladen.
+- `conf.d/binds.lua`: Super+Enter/qterminal, Super+E/pcmanfm-qt,
+  Super+R/wofi, vensteracties, focus/verplaatsen, werkbladen 1–10,
+  scrollen, speciaal werkblad, muis-drag/resize, Print en Super+Shift+S
+  voor schermafdrukken naar het klembord, Super+L vergrendelen,
+  Super+Shift+R herladen en de volumetoetsen via wpctl. Destructieve acties
+  blijven in het powermenu van de balk.
+- `conf.d/rules.lua`: maximaliseren negeren, XWayland-sleepfix,
+  hyprland-run en zwevende dialoogvensters (pavucontrol,
+  nm-connection-editor, blueman).
+- `conf.d/autostart.lua`: hyprpaper, hypridle, hyprpolkitagent, fnott, twee
+  cliphist-watchers en `quickshell -c simter-bar`.
+- `hyprpaper.conf` met de Debian-standaardwallpaper als startwaarde,
+  `hypridle.conf` (lock na 5 min, DPMS uit na 5,5 min, slaapstand na 30
+  min) en `hyprlock.conf` in de donkere Simterlinux-kleuren.
+- `docs/hyprland.md` beschrijft de Lua-keuze, bestandsopbouw,
+  verificatiecommando, monitor/scaling, NVIDIA-vereisten, autostart,
+  sneltoetsen en de rol van stap 10/11.
+- `docs/architecture.md` bijgewerkt: gegenereerde Hyprland-bestanden heten
+  nu `theme.lua` en `monitor.lua`.
+- **Test:** `Hyprland --verify-config -c config/hypr/hyprland.lua` geeft
+  `config ok` (exit 0), zowel vanuit de repo, met een absoluut pad als via
+  een nagebootste `~/.config/hypr`-symlink. Een fout pad in een
+  `conf.d`-bestand werd door de loader netjes als Lua-fout gemeld; een
+  ontbrekend `generated`-bestand is niet fataal. `hypridle -c` leest de
+  config en registreert de drie listeners (300/330/1800 s) voordat het
+  zonder Wayland stopt. `hyprlock` en `hyprpaper` hebben een draaiende
+  compositor nodig; die controle volgt in stap 12.
+- **Klaar wanneer:** gehaald — de config is statisch valide en de
+  NVIDIA-vereisten staan in `docs/hyprland.md` en `docs/nvidia-status.md`.
 
 ### Stap 9 — BSPWM-configuratie
 **Resultaat:** volledige BSPWM-desktop.
@@ -548,8 +605,8 @@ instellingentabs.
 **Resultaat:** de overige instellingentabs en generated configs.
 
 - Tabs **BSPWM**, **Hyprland** en **Systeem**.
-- Schrijft `config/hypr/generated/theme.conf` en
-  `config/bspwm/generated/theme.sh`.
+- Schrijft `config/hypr/generated/theme.lua` (en optioneel
+  `monitor.lua`) en `config/bspwm/generated/theme.sh`.
 - Live toepassen via `hyprctl`/`bspc` als die WM draait; anders opslaan voor
   de volgende login.
 - **Test:** bestanden genereren vanuit de testbalk; inhoud controleren met
@@ -587,6 +644,15 @@ instellingentabs.
   het scherm zwart met alleen een cursor. Bij problemen: GRUB-regel
   tijdelijk aanpassen (beide `nvidia_drm.*` weghalen) of de
   Timeshift-snapshot van `@` terugzetten; `@home` blijft daarbij intact.
+- **Hyprland 0.55+ gebruikt Lua:** `hyprland.lua` heeft voorrang op
+  `hyprland.conf`; de oude hyprlang-syntax verdwijnt na enkele releases.
+  Controleer een wijziging altijd met
+  `Hyprland --verify-config -c config/hypr/hyprland.lua`. De config laadt
+  `conf.d/*.lua` en `generated/*.lua` via het pad van `hyprland.lua` zelf.
+- **hyprpaper en SVG:** de Debian-standaardwallpaper is een SVG.
+  `scripts/set-wallpaper` geeft hem onder Hyprland aan hyprpaper; of
+  hyprpaper 0.8.5 SVG rechtstreeks rendert, blijkt in stap 12. Zo niet, dan
+  converteert de installer (stap 11) de wallpaper naar PNG.
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
   verschijnen mogelijk niet. Menu’s lopen via `QsMenuAnchor` en hebben een
   werkende DBusMenu-implementatie van de app nodig.
@@ -696,3 +762,15 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   is hersteld; `scripts/install-nvidia-driver.sh` controleert hem nu. De
   reboot-verificatie staat nog open; de snapshot `2026-12-02_16-27-00` is als
   terugval gebruikt en blijft beschikbaar.
+- 2026-12-02: **reboot-verificatie geslaagd.** `nvidia_drm.modeset=Y`,
+  `nvidia_drm.fbdev=N`; `nvidia-smi` en `glxinfo -B` melden 620.70.10. De
+  zwarte-schermoorzaak van de eerste 620-boot (ontbrekende GLX-symlink) is
+  daarmee definitief afgedicht.
+- 2026-12-02: stap 8 afgerond. Hyprland-config in **Lua** (0.57.2 verkiest
+  `hyprland.lua`): `hyprland.lua` + `conf.d/{environment,general,input,binds,
+  rules,autostart}.lua` + `generated/{theme,monitor}.lua`; `hyprpaper.conf`,
+  `hypridle.conf` en `hyprlock.conf`; NVIDIA-env, 150%-monitor, gaps,
+  blur, sneltoetsen en autostart van balk/hyprpaper/hypridle/polkit/fnott/
+  cliphist. `Hyprland --verify-config` geeft `config ok` vanuit de repo,
+  met absoluut pad en via een nagebootste `~/.config/hypr`. Documentatie:
+  `docs/hyprland.md`; architecture bijgewerkt naar `.lua`-generated-bestanden.

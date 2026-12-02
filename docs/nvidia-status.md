@@ -179,7 +179,14 @@ De Timeshift-snapshot `2026-12-02_16-27-00` blijft als terugvaloptie staan.
 
 ## Open punt
 
-De GLX-symlink is hersteld. De reboot met 620 moet nog geverifieerd worden:
-`glxinfo -B` hoort `OpenGL vendor string: NVIDIA Corporation` en driver
-`620.70.10` te melden, naast `modeset=Y`, `fbdev=N` en `nvidia-smi` 620.
-Daarna kan stap 8 (Hyprland-configuratie) beginnen.
+Geen. De reboot met 620 is op 2026-12-02 geverifieerd:
+
+```text
+/sys/module/nvidia_drm/parameters/modeset : Y
+/sys/module/nvidia_drm/parameters/fbdev   : N
+nvidia-smi                                : 620.70.10
+glxinfo -B                                : 4.6.0 NVIDIA 620.70.10
+```
+
+De Hyprland-config (stap 8) kan daarmee beginnen; de echte sessietest volgt
+in stap 12.

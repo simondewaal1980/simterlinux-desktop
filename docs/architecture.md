@@ -36,7 +36,7 @@ Simterlinux/
 │   │   ├── bar/            # balk-shell: instappunt en widgets
 │   │   ├── lib/            # gedeelde QML: thema, config, bouwstenen
 │   │   └── bluetooth/      # bestaande Bluetooth-widget (gedeeld)
-│   ├── hypr/               # Hyprland-config + generated/
+│   ├── hypr/               # Hyprland-config (Lua) + generated/
 │   ├── bspwm/              # BSPWM-config + generated/
 │   ├── picom/              # picom-config voor BSPWM
 │   └── gtk-3.0/            # GTK-thema-koppeling (donker)
@@ -262,10 +262,13 @@ worden tijdens gebruik geschreven.
 | `~/.config/simterlinux/settings.json` | `SettingsPopup.qml` / `Config.qml` | alle widgets |
 | `~/.config/simterlinux/palette.json` | `Palette.qml` | `Theme.qml` |
 | `~/.cache/simterlinux/weather.json` | `Weather.qml` | `Weather.qml` (offline-fallback) |
-| `~/.config/hypr/generated/theme.conf` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.conf` |
-| `~/.config/hypr/generated/monitor.conf` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.conf` |
+| `~/.config/hypr/generated/theme.lua` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.lua` |
+| `~/.config/hypr/generated/monitor.lua` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.lua` |
 | `~/.config/bspwm/generated/theme.sh` | `SettingsPopup.qml` (tab BSPWM) | `bspwmrc` |
 | `~/.local/state/simterlinux/*.log` | scripts en Quickshell | diagnose door gebruiker |
+
+Hyprland 0.57 leest `hyprland.lua` en niet meer `hyprland.conf`; de
+gegenereerde bestanden heten daarom `.lua`. Zie `docs/hyprland.md`.
 
 `palette.json` bevat minimaal:
 
@@ -310,7 +313,7 @@ wallpaper ──► Palette.qml ──► palette.json ──► Theme ──►
                                    ▲
 settings.json ──► Config.qml ──────┘
        │
-       ├──► hypr/generated/theme.conf ──► Hyprland
+       ├──► hypr/generated/theme.lua ───► Hyprland
        └──► bspwm/generated/theme.sh  ──► BSPWM
 ```
 
