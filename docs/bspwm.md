@@ -30,10 +30,13 @@ config/bspwm/simterlinux-session
 - `XDG_CURRENT_DESKTOP=BSPWM:Simterlinux`
 - `XDG_SESSION_DESKTOP=bspwm`
 - `DESKTOP_SESSION=bspwm`
-- `QT_SCALE_FACTOR=1.5`, `GDK_SCALE=2`, `GDK_DPI_SCALE=0.75`
+- `QT_SCALE_FACTOR` en `GDK_SCALE`/`GDK_DPI_SCALE` uit
+  `generated/theme.sh`
 
-Dat is dezelfde effectieve 150% als de huidige LXQt-sessie op de 4K-monitor.
-De wrapper start daarna `bspwm -c config/bspwm/bspwmrc`.
+Dat is standaard dezelfde effectieve 150% als de bestaande LXQt-sessie op de
+4K-monitor. De schaal is via het tabblad **Systeem** van de instellingenwidget
+aan te passen en geldt bij de volgende login. De wrapper start daarna
+`bspwm -c config/bspwm/bspwmrc`.
 
 ## Werkbladen en balk
 
@@ -73,11 +76,20 @@ SIMTER_BAR_HEIGHT=34
 SIMTER_BAR_MARGIN=8
 SIMTER_BAR_POSITION='top'
 SIMTER_DESKTOPS='1 2 3 4 5 6 7 8 9 10'
+SIMTER_SCALING=1.50
 ```
 
 `SIMTER_ROUNDING` gaat via `picom --corner-radius` naar de compositor; de rest
 gaat rechtstreeks naar `bspc config`. Zo komen gaps, randen, accent en
-rounding uit dezelfde bron als bij Hyprland.
+rounding uit dezelfde bron als bij Hyprland. `SIMTER_SCALING` wordt door
+`simterlinux-session` omgezet naar `QT_SCALE_FACTOR`, `GDK_SCALE` en
+`GDK_DPI_SCALE`.
+
+De instellingenwidget start `scripts/simter-wm-settings` na elke wijziging.
+Dat script schrijft `theme.sh` en past draaiende BSPWM live aan met
+`bspc config`. De kleuren komen uit `palette.json`, zodat de vensterranden
+meelopen met de wallpaper. Picom leest de nieuwe hoekradius bij de volgende
+login; de overige waarden werken direct.
 
 ## Sneltoetsen
 
@@ -143,6 +155,7 @@ cd ~/projecten/Simterlinux
 sh -n config/bspwm/bspwmrc
 bash -n config/bspwm/simterlinux-session
 xrdb -n -merge config/bspwm/Xresources
+scripts/simter-wm-settings --dry-run
 SIMTER_WALLPAPER_DRYRUN=1 scripts/set-wallpaper --current
 picom --config config/picom/picom.conf --diagnostics
 timeout 2 sxhkd -c config/bspwm/sxhkdrc
@@ -167,4 +180,4 @@ De installer van stap 11:
   zijn (of zet `SIMTER_SET_WALLPAPER`).
 
 De instellingenwidget van stap 10 schrijft `generated/theme.sh` en past
-draaiende BSPWM live aan met `bspc config` en `picom`/`bspc wm -r`.
+draaiende BSPWM live aan met `bspc config`.

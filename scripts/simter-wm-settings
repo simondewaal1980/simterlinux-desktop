@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""simter-wm-settings — settings.json naar de gegenereerde WM-configs.
+
+Leest ~/.config/simterlinux/settings.json en schrijft:
+
+  <hypr-config>/generated/theme.lua    kleuren en afmetingen
+  <hypr-config>/generated/monitor.lua  optionele vaste monitorregel
+  <bspwm-config>/generated/theme.sh    dezelfde waarden voor bspwmrc
+
+Draait de betreffende windowmanager, dan worden de uiterlijke instellingen
+meteen toegepast via `hyprctl` of `bspc`. Anders gelden ze bij de volgende
+login. Het script schrijft nooit naar settings.json of naar de LXQt-config.
+
+Gebruik:
+  simter-wm-settings                 # schrijven en live toepassen
+  simter-wm-settings --no-live       # alleen schrijven
+  simter-wm-settings --dry-run       # tonen, niets schrijven
+  simter-wm-settings --paths         # paden als JSON
+
+Omgevingsvariabelen:
+  SIMTER_SETTINGS          pad naar settings.json
+  SIMTER_HYPR_CONFIG       Hyprland-configmap (anders ~/.config/hypr of repo)
+  SIMTER_BSPWM_CONFIG      BSPWM-configmap (anders ~/.config/bspwm of repo)
+  SIMTER_WM_DRYRUN=1       hetzelfde als --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "simterlinux"
+LOG_PATH = STATE_DIR / "wm-settings.log"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+DEFAULTS = {
+    "wallpaper": "",
+    "appearance": {
+        "accentFromWallpaper": True,
+        "fallbackAccent": "#3c8ce6",
+        "scaling": 1.5,
+    },
+    "bar": {
+        "position": "top",
+        "height": 34,
+        "margin": 8,
+    },
+    "wm": {
+        "gapsIn": 5,
+        "gapsOut": 12,
+        "borderWidth": 2,
+        "rounding": 8,
+        "hyprland": {
+            "output": "",
+            "mode": "preferred",
+            "position": "auto",
+            "scale": 1.5,
+        },
+    },
+}
+
+
+def log(message: str) -> None:
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        with LOG_PATH.open("a", encoding="utf-8") as handle:
+            handle.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {message}\n")
+    except OSError:
+        pass
+
+
+def read_json(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def nested(source: dict, path: str, default):
+    node = source
+    for key in path.split("."):
+        if not isinstance(node, dict) or key not in node:
+            return default
+        node = node[key]
+    return node
+
+
+def number(value, default: float, minimum: float, maximum: float) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return default
+    if parsed != parsed or parsed in (float("inf"), float("-inf")):
+        return default
+    return max(minimum, min(maximum, parsed))
+
+
+def integer(value, default: int, minimum: int, maximum: int) -> int:
+    return int(round(number(value, default, minimum, maximum)))
+
+
+def text(value, default: str) -> str:
+    return value.strip() if isinstance(value, str) and value.strip() else default
+
+
+def colour(value, default: str) -> str:
+    """Qt schrijft #rrggbb (soms #aarrggbb); geef altijd #rrggbb terug."""
+    if isinstance(value, str):
+        match = re.fullmatch(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})", value.strip())
+        if match:
+            digits = match.group(1).lower()
+            return "#" + (digits[2:] if len(digits) == 8 else digits)
+    return default
+
+
+def resolve_config_dir(name: str, marker: str, environment: str) -> Path:
+    override = os.environ.get(environment, "").strip()
+    candidates = []
+    if override:
+        candidates.append(Path(override).expanduser())
+    candidates.append(CONFIG_HOME / name)
+    candidates.append(PROJECT_ROOT / "config" / name)
+
+    for candidate in candidates:
+        if (candidate / marker).is_file():
+            return candidate
+    # Nog niet geïnstalleerd: tijdens de ontwikkeling geldt de repo-config.
+    return PROJECT_ROOT / "config" / name
+
+
+def settings_path() -> Path:
+    override = os.environ.get("SIMTER_SETTINGS", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return CONFIG_HOME / "simterlinux" / "settings.json"
+
+
+def load_values() -> dict:
+    raw = read_json(settings_path())
+    palette = read_json(CONFIG_HOME / "simterlinux" / "palette.json")
+
+    fallback_accent = colour(nested(raw, "appearance.fallbackAccent", ""), "#3c8ce6")
+    accent = colour(palette.get("accent"), fallback_accent)
+    accent_muted = colour(palette.get("accentMuted"), "#2b6db3")
+    inactive_border = colour(palette.get("border"), "#1e3440")
+    warning = colour(palette.get("warning"), "#e0a83c")
+
+    position = text(nested(raw, "bar.position", "top"), "top")
+    if position not in ("top", "bottom"):
+        position = "top"
+
+    mode = text(nested(raw, "wm.hyprland.mode", "preferred"), "preferred")
+    if not re.fullmatch(r"preferred|highres|highrr|maxwidth|\d+x\d+(@[\d.]+)?", mode):
+        mode = "preferred"
+
+    monitor_position = text(nested(raw, "wm.hyprland.position", "auto"), "auto")
+    if not re.fullmatch(r"auto|-?\d+x-?\d+", monitor_position):
+        monitor_position = "auto"
+
+    output = text(nested(raw, "wm.hyprland.output", ""), "")
+    if not re.fullmatch(r"[A-Za-z0-9._-]*", output):
+        output = ""
+
+    return {
+        "accent": accent,
+        "accent_muted": accent_muted,
+        "inactive_border": inactive_border,
+        "warning": warning,
+        "gaps_in": integer(nested(raw, "wm.gapsIn", 5), 5, 0, 64),
+        "gaps_out": integer(nested(raw, "wm.gapsOut", 12), 12, 0, 64),
+        "border_width": integer(nested(raw, "wm.borderWidth", 2), 2, 0, 16),
+        "rounding": integer(nested(raw, "wm.rounding", 8), 8, 0, 32),
+        "bar_height": integer(nested(raw, "bar.height", 34), 34, 20, 80),
+        "bar_margin": integer(nested(raw, "bar.margin", 8), 8, 0, 40),
+        "bar_position": position,
+        "scaling": number(nested(raw, "appearance.scaling", 1.5), 1.5, 0.5, 3),
+        "monitor_output": output,
+        "monitor_mode": mode,
+        "monitor_position": monitor_position,
+        "monitor_scale": number(nested(raw, "wm.hyprland.scale", 1.5), 1.5, 0.5, 3),
+    }
+
+
+def lua_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def shell_string(value: str) -> str:
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def hypr_colour(hex_colour: str, alpha: str) -> str:
+    return f"rgba({hex_colour.lstrip('#')}{alpha})"
+
+
+def theme_lua(values: dict) -> str:
+    return f"""-- Gegenereerd door Simterlinux (stap 10). Niet handmatig aanpassen.
+-- Bron: ~/.config/simterlinux/settings.json en palette.json.
+simter = simter or {{}}
+simter.accent = "{hypr_colour(values['accent'], 'ee')}"
+simter.accentMuted = "{hypr_colour(values['accent_muted'], 'aa')}"
+simter.inactiveBorder = "{hypr_colour(values['inactive_border'], 'aa')}"
+simter.gapsIn = {values['gaps_in']}
+simter.gapsOut = {values['gaps_out']}
+simter.borderWidth = {values['border_width']}
+simter.rounding = {values['rounding']}
+"""
+
+
+def monitor_lua(values: dict) -> str:
+    if not values["monitor_output"]:
+        return """-- Gegenereerd door Simterlinux (stap 10).
+-- Geen vaste monitorregel: hyprland.lua gebruikt de 150%-catch-all.
+"""
+    return f"""-- Gegenereerd door Simterlinux (stap 10).
+hl.monitor({{
+    output = {lua_string(values['monitor_output'])},
+    mode = {lua_string(values['monitor_mode'])},
+    position = {lua_string(values['monitor_position'])},
+    scale = {values['monitor_scale']:.2f},
+}})
+"""
+
+
+def bspwm_theme(values: dict) -> str:
+    desktops = " ".join(str(index) for index in range(1, 11))
+    return f"""# Gegenereerd door Simterlinux (stap 10). Niet handmatig aanpassen.
+# Bron: ~/.config/simterlinux/settings.json en palette.json.
+SIMTER_GAPS_IN={values['gaps_in']}
+SIMTER_GAPS_OUT={values['gaps_out']}
+SIMTER_BORDER_WIDTH={values['border_width']}
+SIMTER_ROUNDING={values['rounding']}
+SIMTER_ACCENT={shell_string(values['accent'])}
+SIMTER_ACCENT_MUTED={shell_string(values['accent_muted'])}
+SIMTER_INACTIVE_BORDER={shell_string(values['inactive_border'])}
+SIMTER_WARNING={shell_string(values['warning'])}
+SIMTER_BAR_HEIGHT={values['bar_height']}
+SIMTER_BAR_MARGIN={values['bar_margin']}
+SIMTER_BAR_POSITION={shell_string(values['bar_position'])}
+SIMTER_DESKTOPS={shell_string(desktops)}
+SIMTER_SCALING={values['scaling']:.2f}
+"""
+
+
+def atomic_write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", delete=False
+    ) as handle:
+        handle.write(content)
+        temporary = Path(handle.name)
+    os.replace(temporary, path)
+
+
+def run(command: list[str], timeout: int = 5) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(command, 127, "", str(error))
+
+
+def live_bspwm(values: dict) -> str:
+    if not shutil.which("bspc"):
+        return "BSPWM: niet actief"
+    probe = run(["bspc", "wm", "-g"])
+    if probe.returncode != 0:
+        return "BSPWM: niet actief"
+
+    reserve = values["bar_height"] + values["bar_margin"] * 2 + values["gaps_out"]
+    top = reserve if values["bar_position"] == "top" else values["gaps_out"]
+    bottom = reserve if values["bar_position"] == "bottom" else values["gaps_out"]
+
+    commands = [
+        ["bspc", "config", "window_gap", str(values["gaps_in"])],
+        ["bspc", "config", "border_width", str(values["border_width"])],
+        ["bspc", "config", "normal_border_color", values["inactive_border"]],
+        ["bspc", "config", "active_border_color", values["accent_muted"]],
+        ["bspc", "config", "focused_border_color", values["accent"]],
+        ["bspc", "config", "presel_focus_border_color", values["accent"]],
+        ["bspc", "config", "presel_border_color", values["accent_muted"]],
+        ["bspc", "config", "urgent_border_color", values["warning"]],
+        ["bspc", "config", "top_padding", str(top)],
+        ["bspc", "config", "bottom_padding", str(bottom)],
+        ["bspc", "config", "left_padding", str(values["gaps_out"])],
+        ["bspc", "config", "right_padding", str(values["gaps_out"])],
+    ]
+
+    failures = 0
+    for command in commands:
+        result = run(command)
+        if result.returncode != 0:
+            failures += 1
+            log("bspc mislukt: " + " ".join(command) + " · " + result.stderr.strip())
+    if failures:
+        return f"BSPWM: live {len(commands) - failures}/{len(commands)} toegepast"
+    return f"BSPWM: live toegepast ({len(commands)} regels)"
+
+
+def hyprland_monitors() -> list[str]:
+    result = run(["hyprctl", "-j", "monitors"], timeout=5)
+    if result.returncode != 0:
+        return []
+    try:
+        monitors = json.loads(result.stdout)
+    except ValueError:
+        return []
+    if not isinstance(monitors, list):
+        return []
+    return [str(item.get("name")) for item in monitors if isinstance(item, dict)]
+
+
+def live_hyprland(values: dict) -> str:
+    if not shutil.which("hyprctl"):
+        return "Hyprland: niet actief"
+    monitors = hyprland_monitors()
+    if not monitors:
+        return "Hyprland: niet actief"
+
+    commands = [
+        ["hyprctl", "keyword", "general:gaps_in", str(values["gaps_in"])],
+        ["hyprctl", "keyword", "general:gaps_out", str(values["gaps_out"])],
+        ["hyprctl", "keyword", "general:border_size", str(values["border_width"])],
+        [
+            "hyprctl",
+            "keyword",
+            "general:col.active_border",
+            f"{hypr_colour(values['accent'], 'ee')} "
+            f"{hypr_colour(values['accent_muted'], 'aa')} 45deg",
+        ],
+        [
+            "hyprctl",
+            "keyword",
+            "general:col.inactive_border",
+            hypr_colour(values["inactive_border"], "aa"),
+        ],
+        ["hyprctl", "keyword", "decoration:rounding", str(values["rounding"])],
+    ]
+
+    monitor_note = ""
+    output = values["monitor_output"]
+    if output and output in monitors:
+        rule = (
+            f"{output},{values['monitor_mode']},"
+            f"{values['monitor_position']},{values['monitor_scale']:.2f}"
+        )
+        commands.append(["hyprctl", "keyword", "monitor", rule])
+        monitor_note = " + monitor"
+    elif output:
+        monitor_note = " · monitor niet aangesloten"
+
+    failures = 0
+    for command in commands:
+        result = run(command)
+        if result.returncode != 0:
+            failures += 1
+            log("hyprctl mislukt: " + " ".join(command) + " · " + result.stderr.strip())
+    if failures:
+        return (
+            f"Hyprland: live {len(commands) - failures}/{len(commands)} "
+            f"toegepast{monitor_note}"
+        )
+    return f"Hyprland: live toegepast ({len(commands)} regels){monitor_note}"
+
+
+def config_paths() -> dict:
+    hypr = resolve_config_dir("hypr", "hyprland.lua", "SIMTER_HYPR_CONFIG")
+    bspwm = resolve_config_dir("bspwm", "bspwmrc", "SIMTER_BSPWM_CONFIG")
+    return {
+        "settings": str(settings_path()),
+        "hypr": str(hypr),
+        "bspwm": str(bspwm),
+        "hyprTheme": str(hypr / "generated" / "theme.lua"),
+        "hyprMonitor": str(hypr / "generated" / "monitor.lua"),
+        "bspwmTheme": str(bspwm / "generated" / "theme.sh"),
+        "script": str(Path(__file__).resolve()),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Simterlinux WM-instellingen genereren")
+    parser.add_argument("--write", action="store_true", help="schrijven (standaard)")
+    parser.add_argument("--no-live", action="store_true", help="niet toepassen via hyprctl/bspc")
+    parser.add_argument("--dry-run", action="store_true", help="tonen, niets schrijven")
+    parser.add_argument("--paths", action="store_true", help="paden als JSON")
+    args = parser.parse_args()
+
+    dry_run = args.dry_run or os.environ.get("SIMTER_WM_DRYRUN", "") == "1"
+    paths = config_paths()
+
+    if args.paths:
+        print(json.dumps(paths, indent=2))
+        return 0
+
+    values = load_values()
+    files = {
+        Path(paths["hyprTheme"]): theme_lua(values),
+        Path(paths["hyprMonitor"]): monitor_lua(values),
+        Path(paths["bspwmTheme"]): bspwm_theme(values),
+    }
+
+    if dry_run:
+        for path, content in files.items():
+            print(f"=== {path} ===")
+            print(content, end="")
+        print("Live toepassen: overgeslagen (dry-run)")
+        return 0
+
+    try:
+        for path, content in files.items():
+            atomic_write(path, content)
+    except OSError as error:
+        print(f"Kon WM-config niet schrijven: {error}", file=sys.stderr)
+        log(f"schrijven mislukt: {error}")
+        return 1
+
+    print(f"Hyprland: {paths['hyprTheme']}")
+    print(f"BSPWM: {paths['bspwmTheme']}")
+
+    if not args.no_live:
+        print(live_hyprland(values))
+        print(live_bspwm(values))
+    else:
+        print("Live toepassen: overgeslagen (--no-live)")
+
+    log("geschreven: " + ", ".join(str(path) for path in files))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -40,7 +40,7 @@ Simterlinux/
 │   ├── bspwm/              # BSPWM-config + generated/
 │   ├── picom/              # picom-config voor BSPWM
 │   └── gtk-3.0/            # GTK-thema-koppeling (donker)
-├── scripts/                # dev-link, update-check, set-wallpaper
+├── scripts/                # dev-link, update-check, set-wallpaper, wm-settings
 ├── docs/                   # deze architectuur, later README
 └── PROGRESS.md             # voortgang en afspraken
 ```
@@ -187,7 +187,13 @@ schrijver; ontbrekende sleutels krijgen de hieronder genoemde default.
     "gapsIn": 5,
     "gapsOut": 12,
     "borderWidth": 2,
-    "rounding": 8
+    "rounding": 8,
+    "hyprland": {
+      "output": "",
+      "mode": "preferred",
+      "position": "auto",
+      "scale": 1.5
+    }
   },
   "weather": {
     "latitude": 51.4416,
@@ -206,7 +212,7 @@ schrijver; ontbrekende sleutels krijgen de hieronder genoemde default.
 | `wallpaper` | pad | Absolute pad naar de gekozen wallpaper. Leeg = systeemdefault (Debian `ceratopsian`, via `scripts/set-wallpaper --default`). |
 | `appearance` | `theme`, `accentFromWallpaper`, `fallbackAccent`, `scaling` | Donker thema, accent uit wallpaper of vaste kleur, UI-schaal (150%). |
 | `bar` | `position`, `floating`, `height`, `margin`, `opacity`, `widgets` | Plaatsing, zwevend uiterlijk, afmetingen en zichtbaarheid per widget. |
-| `wm` | `gapsIn`, `gapsOut`, `borderWidth`, `rounding` | Gedeelde vensteropmaak voor BSPWM en Hyprland. |
+| `wm` | `gapsIn`, `gapsOut`, `borderWidth`, `rounding`, `hyprland` | Gedeelde vensteropmaak voor BSPWM en Hyprland; `hyprland` bevat de optionele vaste monitorregel (`output`, `mode`, `position`, `scale`). |
 | `weather` | `latitude`, `longitude`, `timezone`, `refreshMinutes` | Open-Meteo-locatie en verversingsinterval. |
 | `updates` | `refreshMinutes` | Interval voor de apt-telling. |
 
@@ -269,9 +275,9 @@ worden tijdens gebruik geschreven.
 | `~/.config/simterlinux/settings.json` | `SettingsPopup.qml` / `Config.qml` | alle widgets |
 | `~/.config/simterlinux/palette.json` | `Palette.qml` | `Theme.qml` |
 | `~/.cache/simterlinux/weather.json` | `Weather.qml` | `Weather.qml` (offline-fallback) |
-| `~/.config/hypr/generated/theme.lua` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.lua` |
-| `~/.config/hypr/generated/monitor.lua` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.lua` |
-| `~/.config/bspwm/generated/theme.sh` | `SettingsPopup.qml` (tab BSPWM) | `bspwmrc` |
+| `~/.config/hypr/generated/theme.lua` | `scripts/simter-wm-settings` | `hyprland.lua` |
+| `~/.config/hypr/generated/monitor.lua` | `scripts/simter-wm-settings` | `hyprland.lua` |
+| `~/.config/bspwm/generated/theme.sh` | `scripts/simter-wm-settings` | `bspwmrc` |
 | `~/.local/state/simterlinux/*.log` | scripts en Quickshell | diagnose door gebruiker |
 
 Hyprland 0.57 leest `hyprland.lua` en niet meer `hyprland.conf`; de
@@ -279,6 +285,16 @@ gegenereerde bestanden heten daarom `.lua`. Zie `docs/hyprland.md`.
 `bspwmrc` leest `generated/theme.sh`, past de paddings en kleuren toe en
 start `scripts/set-wallpaper --current` voor de wallpaper uit
 `settings.json`. Zie `docs/bspwm.md`.
+
+`scripts/simter-wm-settings` is de enige schrijver van de generated
+WM-bestanden. De instellingenwidget start het script gedebounced na iedere
+`settings.json`-wijziging en bij een nieuw paletteaccent. Het script leest
+naast `settings.json` ook `palette.json`, zodat randen en accenten in BSPWM
+en Hyprland gelijk lopen met de balk. Draait de WM, dan past het de waarden
+live toe met `hyprctl` of `bspc config`; anders gelden ze bij de volgende
+login. De configmap wordt gekozen via `SIMTER_HYPR_CONFIG` /
+`SIMTER_BSPWM_CONFIG`, dan `~/.config/<wm>`, en anders de repo tijdens de
+ontwikkeling. `--dry-run` toont de inhoud zonder te schrijven.
 
 `palette.json` bevat minimaal:
 
@@ -323,8 +339,9 @@ wallpaper ──► Palette.qml ──► palette.json ──► Theme ──►
                                    ▲
 settings.json ──► Config.qml ──────┘
        │
-       ├──► hypr/generated/theme.lua ───► Hyprland
-       └──► bspwm/generated/theme.sh  ──► BSPWM
+       ├──► scripts/simter-wm-settings ──► hypr/generated/theme.lua ───► Hyprland
+       │                                ├──► hypr/generated/monitor.lua ─► Hyprland
+       │                                └──► bspwm/generated/theme.sh  ──► BSPWM
 ```
 
 - Een wallpaperwissel start `Palette.qml`; daarna herleest `Theme` het palet

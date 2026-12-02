@@ -16,11 +16,23 @@ export XDG_CURRENT_DESKTOP="BSPWM:Simterlinux"
 export XDG_SESSION_DESKTOP="bspwm"
 export DESKTOP_SESSION="bspwm"
 
-# Zelfde effectieve schaal als de huidige LXQt-sessie op 3840×2160.
-export QT_SCALE_FACTOR=1.5
+# De schaal komt uit generated/theme.sh (instellingenwidget, stap 10). Zonder
+# dat bestand geldt dezelfde 150% als de bestaande LXQt-sessie.
+THEME_FILE="$CONFIG_DIR/generated/theme.sh"
+if [ -r "$THEME_FILE" ]; then
+    . "$THEME_FILE"
+fi
+SIMTER_SCALING=${SIMTER_SCALING:-1.5}
+
+# Qt schaalt met een decimale factor. GDK wil een gehele schaal plus een
+# DPI-correctie; samen geven die dezelfde effectieve schaal.
+gdk_scale=$(LC_ALL=C awk -v scale="$SIMTER_SCALING" 'BEGIN { print (scale >= 1.25 ? 2 : 1) }')
+gdk_dpi=$(LC_ALL=C awk -v scale="$SIMTER_SCALING" -v step="$gdk_scale" 'BEGIN { printf "%.3f", scale / step }')
+
+export QT_SCALE_FACTOR="$SIMTER_SCALING"
 export QT_AUTO_SCREEN_SCALE_FACTOR=0
-export GDK_SCALE=2
-export GDK_DPI_SCALE=0.75
+export GDK_SCALE="$gdk_scale"
+export GDK_DPI_SCALE="$gdk_dpi"
 
 # BSPWM zet zelf XDG_SESSION_TYPE=x11 en het socket; niet vooraf forceren.
 exec bspwm -c "$CONFIG_DIR/bspwmrc"

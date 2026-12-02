@@ -237,6 +237,22 @@ PanelWindow {
         return settingsPopup.paletteInfo();
     }
 
+    function wmInfo() {
+        return settingsPopup.wmInfo();
+    }
+
+    function applyWmSettings() {
+        settingsPopup.applyWmSettings(true);
+    }
+
+    function setIntSetting(path, value) {
+        Lib.Config.set(String(path), Math.round(Number(value)));
+    }
+
+    function setStringSetting(path, value) {
+        Lib.Config.set(String(path), String(value));
+    }
+
     function powerAction(name, confirm) {
         if (confirm === true || confirm === "true") {
             powerPopup.pendingAction = name;

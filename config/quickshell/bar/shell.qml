@@ -136,6 +136,22 @@ ShellRoot {
             return bar.settingsInfo();
         }
 
+        function wmInfo() {
+            return bar.wmInfo();
+        }
+
+        function applyWmSettings() {
+            bar.applyWmSettings();
+        }
+
+        function setIntSetting(path: string, value: int) {
+            bar.setIntSetting(path, value);
+        }
+
+        function setStringSetting(path: string, value: string) {
+            bar.setStringSetting(path, value);
+        }
+
         function powerAction(name: string, confirm: bool) {
             bar.powerAction(name, confirm);
         }

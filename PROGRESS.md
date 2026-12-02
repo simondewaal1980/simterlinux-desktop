@@ -1,7 +1,7 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0 t/m 9 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
+Status: **stap 0 t/m 10 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
 getest: de balk verschijnt, de klok loopt, de SNI-tray toont de beschikbare
 iconen, de gedeelde Bluetooth-popup werkt, het weer voor Eindhoven komt
 binnen, de updateteller leest de apt-lijsten, het volume volgt wpctl, het
@@ -9,11 +9,12 @@ netwerk toont de bekabelde verbinding, de powermenu vraagt om bevestiging en
 een wallpaperwissel kleurt de balk meteen mee. Stap 8 (Hyprland-configuratie)
 is statisch gevalideerd met `Hyprland --verify-config`; stap 9 (BSPWM) met
 `sh -n`, `sxhkd`, `xrdb`, `picom --diagnostics` en een stub-test van
-`bspwmrc`. De echte sessietest volgt in stap 12. De NVIDIA-driver is op
-2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
+`bspwmrc`. Stap 10 genereert de WM-configs vanuit de testbalk en past ze
+met stub-`bspc`/`hyprctl` live toe. De echte sessietest volgt in stap 12. De
+NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
 `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot-verificatie is geslaagd:
 `modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo` melden 620.70.10.
-Volgende actie: stap 10 (instellingen voor BSPWM en Hyprland).
+Volgende actie: stap 11 (installer, sessiekeuze en LXQt-behoud).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -65,7 +66,7 @@ Volgende actie: stap 10 (instellingen voor BSPWM en Hyprland).
 | 7 | **klaar** | Wallpaper/palette-engine + instellingen Thema/Balk |
 | 8 | **klaar** | Hyprland-configuratie |
 | 9 | **klaar** | BSPWM-configuratie |
-| 10 | open | Instellingen voor BSPWM en Hyprland |
+| 10 | **klaar** | Instellingen voor BSPWM en Hyprland |
 | 11 | open | Installer, sessiekeuze en LXQt-behoud |
 | 12 | open | Eindtest en documentatie |
 
@@ -646,17 +647,45 @@ instellingentabs.
 - **Klaar wanneer:** gehaald — de BSPWM-sessie is statisch valide; de echte
   test volgt in stap 12.
 
-### Stap 10 — Instellingen voor BSPWM en Hyprland
+### Stap 10 — Instellingen voor BSPWM en Hyprland — **klaar**
 **Resultaat:** de overige instellingentabs en generated configs.
 
-- Tabs **BSPWM**, **Hyprland** en **Systeem**.
-- Schrijft `config/hypr/generated/theme.lua` (en optioneel
-  `monitor.lua`) en `config/bspwm/generated/theme.sh`.
-- Live toepassen via `hyprctl`/`bspc` als die WM draait; anders opslaan voor
-  de volgende login.
-- **Test:** bestanden genereren vanuit de testbalk; inhoud controleren met
-  `head`; live pas testen in de echte sessies.
-- **Klaar wanneer:** beide WM’s volledig via de widget in te stellen zijn.
+- [x] `SettingsPopup.qml` heeft naast **Thema** en **Balk** nu de tabs
+  **BSPWM**, **Hyprland** en **Systeem**.
+- [x] `scripts/simter-wm-settings` leest `settings.json` en `palette.json` en
+  schrijft:
+  - `config/hypr/generated/theme.lua` (accent, muted accent, randen, gaps,
+    randbreedte en rounding);
+  - `config/hypr/generated/monitor.lua` (optionele connector, modus, positie
+    en schaal; leeg = commentaarregel en de catch-all blijft actief);
+  - `config/bspwm/generated/theme.sh` (dezelfde waarden plus balkhoogte,
+    balkmarge, balkpositie, tien desktops en `SIMTER_SCALING`).
+- [x] De widget start het script gedebounced na iedere `settings.json`-
+  wijziging en na een nieuw paletteaccent. Zo lopen de WM-kleuren mee met de
+  wallpaper.
+- [x] Live toepassen: `hyprctl keyword` voor gaps, randen, kleuren, rounding
+  en — als de connector aangesloten is — de monitorregel; `bspc config` voor
+  gaps, randen, kleuren en paddings. Zonder actieve WM worden de bestanden
+  alleen voor de volgende login bewaard.
+- [x] `simterlinux-session` leest `SIMTER_SCALING` uit `theme.sh` en zet
+  `QT_SCALE_FACTOR`, `GDK_SCALE` en `GDK_DPI_SCALE`; de tab **Systeem**
+  bewerkt die schaal en de verversingsintervallen van weer en updates.
+- [x] `Config.qml` heeft defaults en validatie voor `wm.hyprland`
+  (`output`, `mode`, `position`, `scale`).
+- [x] IPC uitgebreid met `wmInfo`, `applyWmSettings`, `setIntSetting` en
+  `setStringSetting` voor tests.
+- **Test:** `Hyprland --verify-config -c config/hypr/hyprland.lua` geeft
+  `config ok` met en zonder gevulde `monitor.lua`; `sh -n bspwmrc` en
+  `bash -n simterlinux-session` slagen. Vanuit de testbalk (IPC) gaps 7/18,
+  rand 3, rounding 12, balk 40 px onderaan, schaal 1,25 en monitor
+  `HDMI-A-1` gezet: `theme.lua`, `monitor.lua` en `theme.sh` bevatten exact
+  die waarden. Stub-`bspwmrc` gaf `top_padding 18`, `bottom_padding 74` en
+  `--corner-radius`-invoer 12; de sessiewrapper gaf `QT=1.25 GDK=2
+  GDK_DPI=0.625`. Stub-`bspc` en stub-`hyprctl` bevestigden de live
+  commando’s (12 respectievelijk 7 regels). Daarna zijn de oorspronkelijke
+  instellingen hersteld en de bestanden opnieuw gegenereerd.
+- **Klaar wanneer:** gehaald — beide WM’s zijn via de widget in te stellen;
+  de echte sessietest volgt in stap 12.
 
 ### Stap 11 — Installer, sessiekeuze en LXQt-behoud
 **Resultaat:** definitieve `install.sh` en `uninstall.sh`.
@@ -834,3 +863,11 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   `sh -n`/`bash -n`, `xrdb -n`, `picom --diagnostics`, `sxhkd -c` en een
   stub-`bspc`-run (top_padding 62/76, corner-radius 8/12). Documentatie:
   `docs/bspwm.md`.
+- 2026-12-02: stap 10 afgerond. `SettingsPopup.qml` kreeg de tabs **BSPWM**,
+  **Hyprland** en **Systeem**; `scripts/simter-wm-settings` schrijft
+  `generated/theme.lua`, `generated/monitor.lua` en `theme.sh` uit
+  `settings.json` + `palette.json` en past draaiende WM’s live aan met
+  `hyprctl`/`bspc`. `Config.qml` kreeg `wm.hyprland`; de BSPWM-sessie leest
+  `SIMTER_SCALING`. Getest via IPC in de testbalk, stub-WM’s,
+  `Hyprland --verify-config`, `sh -n`/`bash -n` en een stub-`bspwmrc`
+  (top 18, bottom 74, radius 12). Documentatie bijgewerkt.

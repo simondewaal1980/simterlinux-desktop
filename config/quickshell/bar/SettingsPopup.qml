@@ -1,10 +1,16 @@
-// Instellingen voor Simterlinux: thema (wallpaper/palet) en balk.
+// Instellingen voor Simterlinux: thema (wallpaper/palet), balk en de
+// windowmanagers BSPWM en Hyprland.
 //
 // De popup schrijft via Config.qml naar ~/.config/simterlinux/settings.json.
 // Een wallpaperwissel start daarnaast Palette.qml (palette.json) en
 // scripts/set-wallpaper (de echte desktopachtergrond). De balk leest de
 // configuratie rechtstreeks, dus hoogte, marge, plaats en widgets veranderen
 // meteen.
+//
+// WM-instellingen worden door scripts/simter-wm-settings uit settings.json
+// vertaald naar generated/theme.lua, generated/monitor.lua en theme.sh. Draait
+// de betreffende WM, dan past het script de waarden ook live toe met hyprctl
+// of bspc; anders gelden ze bij de volgende login.
 
 import QtQuick
 import Quickshell
@@ -23,6 +29,14 @@ Item {
     property string status: ""
     property bool loadingWallpapers: false
     property var applyQueue: []
+
+    // WM-configuratie: het script wordt één keer opgezocht en daarna bij
+    // iedere instellingenwijziging (gedebounced) opnieuw uitgevoerd.
+    readonly property string wmScriptPath: root.wmResolvedScript
+    property string wmResolvedScript: ""
+    property string wmStatus: ""
+    property bool wmBusy: false
+    property bool wmQueued: false
 
     readonly property string currentWallpaper: {
         const configured = String(Lib.Config.wallpaper || "");
@@ -146,6 +160,49 @@ Item {
             accent: String(Lib.Theme.accent)
         });
         console.info("Simterlinux instellingen-info: " + info);
+        return info;
+    }
+
+    // --------------------------------------------------- windowmanagers
+
+    function scheduleWmWrite(delay) {
+        wmTimer.interval = (delay === undefined) ? 400 : delay;
+        wmTimer.restart();
+    }
+
+    function applyWmSettings(verbose) {
+        if (root.wmResolvedScript.length === 0) {
+            root.wmStatus = "WM-script niet gevonden";
+            return;
+        }
+        if (wmProc.running) {
+            root.wmQueued = true;
+            return;
+        }
+
+        root.wmQueued = false;
+        root.wmBusy = true;
+        if (verbose === true)
+            root.wmStatus = "WM-configuraties schrijven…";
+
+        wmProc.command = [root.wmResolvedScript, "--write"];
+        wmProc.running = true;
+    }
+
+    function wmStatusText() {
+        return root.wmStatus.replace(/\n/g, " · ");
+    }
+
+    function wmInfo() {
+        const info = JSON.stringify({
+            script: root.wmResolvedScript,
+            busy: root.wmBusy,
+            status: root.wmStatus,
+            settings: Lib.Config.settingsPath,
+            wm: Lib.Config.wm,
+            scaling: Lib.Config.appearance.scaling
+        });
+        console.info("Simterlinux wm-info: " + info);
         return info;
     }
 
@@ -282,6 +339,131 @@ Item {
             from: row.from
             to: row.to
             onMoved: function(value) { row.moved(value); }
+        }
+    }
+
+    component StringRow: Item {
+        id: row
+
+        property string label: ""
+        property string value: ""
+        property string placeholder: ""
+        signal committed(string value)
+
+        implicitHeight: 42
+
+        Text {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: row.label
+            color: Lib.Theme.text
+            font.pixelSize: Lib.Theme.fontSize
+        }
+
+        Rectangle {
+            id: field
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: 200
+            height: 28
+            radius: 6
+            color: Lib.Theme.alpha(Lib.Theme.surfaceAlt, 0.85)
+            border.width: 1
+            border.color: input.activeFocus
+                ? Lib.Theme.alpha(Lib.Theme.accent, 0.75)
+                : Lib.Theme.border
+
+            Text {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                verticalAlignment: Text.AlignVCenter
+                visible: input.text.length === 0 && !input.activeFocus
+                text: row.placeholder
+                color: Lib.Theme.textMuted
+                font.pixelSize: Lib.Theme.fontSizeSmall
+            }
+
+            TextInput {
+                id: input
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                verticalAlignment: TextInput.AlignVCenter
+                text: row.value
+                color: Lib.Theme.text
+                font.pixelSize: Lib.Theme.fontSizeSmall
+                selectByMouse: true
+                clip: true
+
+                onAccepted: row.commit()
+                onEditingFinished: row.commit()
+
+                Keys.onEscapePressed: {
+                    input.text = row.value;
+                    input.focus = false;
+                }
+            }
+        }
+
+        function commit() {
+            const clean = input.text.trim();
+            if (clean !== row.value)
+                row.committed(clean);
+        }
+    }
+
+    component WmControls: Column {
+        id: controls
+
+        spacing: 12
+
+        SliderRow {
+            width: controls.width
+            label: "Gaps binnen"
+            value: Lib.Config.wm.gapsIn
+            from: 0
+            to: 40
+            display: Math.round(Lib.Config.wm.gapsIn) + " px"
+            onMoved: function(value) {
+                Lib.Config.set("wm.gapsIn", Math.round(value));
+            }
+        }
+
+        SliderRow {
+            width: controls.width
+            label: "Gaps buiten"
+            value: Lib.Config.wm.gapsOut
+            from: 0
+            to: 64
+            display: Math.round(Lib.Config.wm.gapsOut) + " px"
+            onMoved: function(value) {
+                Lib.Config.set("wm.gapsOut", Math.round(value));
+            }
+        }
+
+        SliderRow {
+            width: controls.width
+            label: "Randbreedte"
+            value: Lib.Config.wm.borderWidth
+            from: 0
+            to: 12
+            display: Math.round(Lib.Config.wm.borderWidth) + " px"
+            onMoved: function(value) {
+                Lib.Config.set("wm.borderWidth", Math.round(value));
+            }
+        }
+
+        SliderRow {
+            width: controls.width
+            label: "Afgeronde hoeken"
+            value: Lib.Config.wm.rounding
+            from: 0
+            to: 24
+            display: Math.round(Lib.Config.wm.rounding) + " px"
+            onMoved: function(value) {
+                Lib.Config.set("wm.rounding", Math.round(value));
+            }
         }
     }
 
@@ -528,6 +710,30 @@ Item {
                             selected: root.activeTab === 1
                             onClicked: root.activeTab = 1
                         }
+
+                        TabButton {
+                            width: parent.width
+                            label: "BSPWM"
+                            icon: "preferences-system-windows"
+                            selected: root.activeTab === 2
+                            onClicked: root.activeTab = 2
+                        }
+
+                        TabButton {
+                            width: parent.width
+                            label: "Hyprland"
+                            icon: "preferences-desktop-display"
+                            selected: root.activeTab === 3
+                            onClicked: root.activeTab = 3
+                        }
+
+                        TabButton {
+                            width: parent.width
+                            label: "Systeem"
+                            icon: "preferences-system"
+                            selected: root.activeTab === 4
+                            onClicked: root.activeTab = 4
+                        }
                     }
 
                     Text {
@@ -535,7 +741,7 @@ Item {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.margins: 12
-                        text: "BSPWM en Hyprland volgen in stap 8–10."
+                        text: "WM-wijzigingen worden direct opgeslagen en in de generated configs geschreven."
                         wrapMode: Text.WordWrap
                         color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.75)
                         font.pixelSize: 9
@@ -1046,6 +1252,364 @@ Item {
                             }
                         }
                     }
+
+                    // -------------------------------------------------- BSPWM
+
+                    Flickable {
+                        id: bspwmFlick
+                        anchors.fill: parent
+                        visible: root.activeTab === 2
+                        contentWidth: width
+                        contentHeight: bspwmColumn.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Column {
+                            id: bspwmColumn
+                            width: parent.width
+                            spacing: 12
+
+                            Text {
+                                text: "BSPWM-vensters"
+                                color: Lib.Theme.text
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Gaps, randen en hoeken gelden ook voor Hyprland. De balkhoogte, marge en plaats uit het tabblad Balk bepalen de gereserveerde ruimte bovenaan of onderaan."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+
+                            WmControls {
+                                width: parent.width
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: Lib.Theme.border
+                            }
+
+                            Text {
+                                text: "Toepassen"
+                                color: Lib.Theme.text
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Draait BSPWM, dan past het script de waarden meteen toe met bspc. De kleuren volgen het palet van de wallpaper. Afgeronde hoeken worden door picom bij de volgende login opnieuw gelezen."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+
+                            Row {
+                                width: parent.width
+                                spacing: 10
+
+                                ActionButton {
+                                    icon: "view-refresh"
+                                    label: "Nu toepassen"
+                                    active: root.wmBusy
+                                    onClicked: root.applyWmSettings(true)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 160
+                                    wrapMode: Text.WordWrap
+                                    text: root.wmStatusText().length > 0
+                                        ? root.wmStatusText()
+                                        : "Nog niet toegepast"
+                                    color: Lib.Theme.textMuted
+                                    font.pixelSize: Lib.Theme.fontSizeSmall
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Bestand: generated/theme.sh in de BSPWM-configmap."
+                                color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.8)
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
+
+                    // ------------------------------------------------ Hyprland
+
+                    Flickable {
+                        id: hyprlandFlick
+                        anchors.fill: parent
+                        visible: root.activeTab === 3
+                        contentWidth: width
+                        contentHeight: hyprlandColumn.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Column {
+                            id: hyprlandColumn
+                            width: parent.width
+                            spacing: 12
+
+                            Text {
+                                text: "Hyprland-vensters"
+                                color: Lib.Theme.text
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Dezelfde gaps, randen en hoeken als bij BSPWM. Kleuren komen uit het wallpaper-palet."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+
+                            WmControls {
+                                width: parent.width
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: Lib.Theme.border
+                            }
+
+                            Text {
+                                text: "Monitor"
+                                color: Lib.Theme.text
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Laat de connector leeg om de veilige 150%-regel voor elke monitor te gebruiken. Een vaste regel wordt in generated/monitor.lua bewaard en bij de volgende login toegepast."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+
+                            StringRow {
+                                width: parent.width
+                                label: "Connector"
+                                value: Lib.Config.wm.hyprland.output
+                                placeholder: "bijv. HDMI-A-1"
+                                onCommitted: function(value) {
+                                    Lib.Config.set("wm.hyprland.output", value);
+                                }
+                            }
+
+                            StringRow {
+                                width: parent.width
+                                label: "Modus"
+                                value: Lib.Config.wm.hyprland.mode
+                                placeholder: "preferred of 3840x2160@60"
+                                onCommitted: function(value) {
+                                    Lib.Config.set("wm.hyprland.mode",
+                                        value.length > 0 ? value : "preferred");
+                                }
+                            }
+
+                            StringRow {
+                                width: parent.width
+                                label: "Positie"
+                                value: Lib.Config.wm.hyprland.position
+                                placeholder: "auto of 0x0"
+                                onCommitted: function(value) {
+                                    Lib.Config.set("wm.hyprland.position",
+                                        value.length > 0 ? value : "auto");
+                                }
+                            }
+
+                            SliderRow {
+                                width: parent.width
+                                label: "Monitorschaal"
+                                value: Lib.Config.wm.hyprland.scale
+                                from: 0.5
+                                to: 2.0
+                                display: Math.round(Lib.Config.wm.hyprland.scale * 100) + "%"
+                                onMoved: function(value) {
+                                    Lib.Config.set("wm.hyprland.scale",
+                                        Math.round(value * 100) / 100);
+                                }
+                            }
+
+                            Row {
+                                width: parent.width
+                                spacing: 10
+
+                                ActionButton {
+                                    icon: "view-refresh"
+                                    label: "Nu toepassen"
+                                    active: root.wmBusy
+                                    onClicked: root.applyWmSettings(true)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 160
+                                    wrapMode: Text.WordWrap
+                                    text: root.wmStatusText().length > 0
+                                        ? root.wmStatusText()
+                                        : "Nog niet toegepast"
+                                    color: Lib.Theme.textMuted
+                                    font.pixelSize: Lib.Theme.fontSizeSmall
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Bestanden: generated/theme.lua en generated/monitor.lua in de Hyprland-configmap."
+                                color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.8)
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
+
+                    // ------------------------------------------------ Systeem
+
+                    Flickable {
+                        id: systemFlick
+                        anchors.fill: parent
+                        visible: root.activeTab === 4
+                        contentWidth: width
+                        contentHeight: systemColumn.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Column {
+                            id: systemColumn
+                            width: parent.width
+                            spacing: 12
+
+                            Text {
+                                text: "Schaal"
+                                color: Lib.Theme.text
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+
+                            SliderRow {
+                                width: parent.width
+                                label: "Interface-schaal"
+                                value: Lib.Config.appearance.scaling
+                                from: 0.75
+                                to: 2.0
+                                display: Math.round(Lib.Config.appearance.scaling * 100) + "%"
+                                onMoved: function(value) {
+                                    Lib.Config.set("appearance.scaling",
+                                        Math.round(value * 100) / 100);
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "De BSPWM-sessie gebruikt deze schaal voor Qt en GTK bij de volgende login. Hyprland schaalt via de monitorschaal in het tabblad Hyprland."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: Lib.Theme.border
+                            }
+
+                            Text {
+                                text: "Verversen"
+                                color: Lib.Theme.text
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+
+                            SliderRow {
+                                width: parent.width
+                                label: "Weer"
+                                value: Lib.Config.weather.refreshMinutes
+                                from: 5
+                                to: 120
+                                display: Math.round(Lib.Config.weather.refreshMinutes) + " min"
+                                onMoved: function(value) {
+                                    Lib.Config.set("weather.refreshMinutes", Math.round(value));
+                                }
+                            }
+
+                            SliderRow {
+                                width: parent.width
+                                label: "Updates"
+                                value: Lib.Config.updates.refreshMinutes
+                                from: 5
+                                to: 120
+                                display: Math.round(Lib.Config.updates.refreshMinutes) + " min"
+                                onMoved: function(value) {
+                                    Lib.Config.set("updates.refreshMinutes", Math.round(value));
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: Lib.Theme.border
+                            }
+
+                            Text {
+                                text: "Configuratie"
+                                color: Lib.Theme.text
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WrapAnywhere
+                                text: "Instellingen: " + Lib.Config.settingsPath
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: 9
+                            }
+
+                            Row {
+                                width: parent.width
+                                spacing: 10
+
+                                ActionButton {
+                                    icon: "document-save"
+                                    label: "Opnieuw genereren"
+                                    active: root.wmBusy
+                                    onClicked: root.applyWmSettings(true)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 190
+                                    wrapMode: Text.WordWrap
+                                    text: root.wmStatusText().length > 0
+                                        ? root.wmStatusText()
+                                        : "Nog niet gegenereerd"
+                                    color: Lib.Theme.textMuted
+                                    font.pixelSize: Lib.Theme.fontSizeSmall
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Handmatig controleren: scripts/simter-wm-settings --dry-run toont de inhoud zonder iets te schrijven."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1145,5 +1709,84 @@ Item {
         return [current].concat(list);
     }
 
-    Component.onCompleted: resolveProc.running = true
+    // ------------------------------------------------------ WM-processen
+
+    Process {
+        id: wmResolveProc
+        command: ["sh", "-c", 'for p in "${SIMTER_WM_SETTINGS:-}" "$HOME/.local/bin/simter-wm-settings" "$HOME/projecten/Simterlinux/scripts/simter-wm-settings" "$HOME/.config/simterlinux/scripts/simter-wm-settings" "/usr/local/bin/simter-wm-settings"; do [ -n "$p" ] && [ -x "$p" ] && { printf "%s\\n" "$p"; exit 0; }; done']
+
+        stdout: StdioCollector {
+            id: wmResolveOut
+            waitForEnd: true
+            onStreamFinished: {
+                root.wmResolvedScript = wmResolveOut.text.trim();
+                if (root.wmResolvedScript.length > 0) {
+                    root.scheduleWmWrite(150);
+                } else {
+                    root.wmStatus = "WM-script niet gevonden";
+                }
+            }
+        }
+    }
+
+    Process {
+        id: wmProc
+        command: []
+
+        stdout: StdioCollector {
+            id: wmOut
+            waitForEnd: true
+        }
+
+        stderr: StdioCollector {
+            id: wmErr
+            waitForEnd: true
+        }
+
+        onExited: function(code) {
+            root.wmBusy = false;
+            if (code === 0) {
+                const text = wmOut.text.trim();
+                root.wmStatus = text.length > 0 ? text : "WM-configuraties bijgewerkt";
+            } else {
+                const error = wmErr.text.trim();
+                root.wmStatus = "WM-configuraties mislukt"
+                    + (error.length > 0 ? ": " + error : "");
+            }
+
+            if (root.wmQueued)
+                root.applyWmSettings(false);
+        }
+    }
+
+    Timer {
+        id: wmTimer
+        interval: 400
+        onTriggered: root.applyWmSettings(false)
+    }
+
+    // Elke wijziging in settings.json en elk nieuw paletteaccent werkt door
+    // in de WM-configs. De timer voorkomt dat een schuifregelaar tientallen
+    // processen achter elkaar start.
+    Connections {
+        target: Lib.Config
+        function onChanged() {
+            root.scheduleWmWrite(400);
+        }
+    }
+
+    Connections {
+        target: Lib.Theme
+        function onAccentChanged() {
+            root.scheduleWmWrite(600);
+        }
+        function onBorderChanged() {
+            root.scheduleWmWrite(600);
+        }
+    }
+
+    Component.onCompleted: {
+        resolveProc.running = true;
+        wmResolveProc.running = true;
+    }
 }

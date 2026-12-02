@@ -46,7 +46,13 @@ Singleton {
             gapsIn: 5,
             gapsOut: 12,
             borderWidth: 2,
-            rounding: 8
+            rounding: 8,
+            hyprland: {
+                output: "",
+                mode: "preferred",
+                position: "auto",
+                scale: 1.5
+            }
         },
         weather: {
             latitude: 51.4416,
@@ -152,6 +158,20 @@ Singleton {
         merged.wm.gapsOut = Math.round(number(merged.wm.gapsOut, 12, 0, 64));
         merged.wm.borderWidth = Math.round(number(merged.wm.borderWidth, 2, 0, 16));
         merged.wm.rounding = Math.round(number(merged.wm.rounding, 8, 0, 32));
+        if (merged.wm.hyprland === null || typeof merged.wm.hyprland !== "object")
+            merged.wm.hyprland = {};
+        const output = typeof merged.wm.hyprland.output === "string"
+            ? merged.wm.hyprland.output.trim()
+            : "";
+        merged.wm.hyprland.output = /^[A-Za-z0-9._-]*$/.test(output) ? output : "";
+        merged.wm.hyprland.mode = typeof merged.wm.hyprland.mode === "string"
+            && /^(preferred|highres|highrr|maxwidth|\d+x\d+(@[\d.]+)?)$/.test(
+                merged.wm.hyprland.mode.trim())
+            ? merged.wm.hyprland.mode.trim() : "preferred";
+        merged.wm.hyprland.position = typeof merged.wm.hyprland.position === "string"
+            && /^(auto|-?\d+x-?\d+)$/.test(merged.wm.hyprland.position.trim())
+            ? merged.wm.hyprland.position.trim() : "auto";
+        merged.wm.hyprland.scale = number(merged.wm.hyprland.scale, 1.5, 0.5, 3);
         merged.weather.refreshMinutes = Math.round(number(merged.weather.refreshMinutes, 15, 1, 1440));
         merged.updates.refreshMinutes = Math.round(number(merged.updates.refreshMinutes, 30, 1, 1440));
         return merged;

@@ -33,21 +33,25 @@ config werkt daardoor zowel vanuit de repo als na installatie in
 `~/.config/hypr/`.
 
 De map `generated/` staat bewust in `.gitignore`: de instellingenwidget
-schrijft die bestanden tijdens gebruik. Ontbreken ze, dan gelden de
-standaardwaarden uit `hyprland.lua` en `conf.d/general.lua`. Stap 10 schrijft
-minimaal:
+schrijft die bestanden tijdens gebruik via `scripts/simter-wm-settings`.
+Ontbreken ze, dan gelden de standaardwaarden uit `hyprland.lua` en
+`conf.d/general.lua`. Het script schrijft minimaal:
 
 ```lua
 -- generated/theme.lua
 simter = simter or {}
-simter.accent = "rgba(3c8ce6ee)"
-simter.accentMuted = "rgba(2b6db3aa)"
-simter.inactiveBorder = "rgba(1e3440aa)"
+simter.accent = "rgba(509ecdee)"
+simter.accentMuted = "rgba(376b8baa)"
+simter.inactiveBorder = "rgba(343e44aa)"
 simter.gapsIn = 5
 simter.gapsOut = 12
 simter.borderWidth = 2
 simter.rounding = 8
 ```
+
+De kleuren komen uit `palette.json` (dus uit de wallpaper) en de
+afmetingen uit `settings.json`. Zo lopen de vensterranden gelijk met de
+balk.
 
 ```lua
 -- generated/monitor.lua (optioneel; komt na de 150%-catch-all)
@@ -58,6 +62,11 @@ hl.monitor({
     scale = 1.5,
 })
 ```
+
+Staat de connector leeg in de widget, dan bevat `monitor.lua` alleen een
+commentaarregel en blijft de catch-all actief. Een vaste regel wordt bij de
+volgende login toegepast; de overige uiterlijke instellingen past het
+script live toe met `hyprctl keyword`.
 
 ## Statisch controleren
 
@@ -171,17 +180,34 @@ acties.
 
 - `hyprpaper.conf` preloadt de Debian-standaardwallpaper als startwaarde.
   Tijdens de sessie past `scripts/set-wallpaper` de gekozen wallpaper toe
-  via `hyprctl hyprpaper`. Stap 10 kan de startwaarde uit `settings.json`
-  laten genereren.
+  via `hyprctl hyprpaper`. De keuze zelf staat in `settings.json`.
 - `hypridle.conf` vergrendelt na 5 minuten, zet het scherm na 5,5 minuut
   uit en gaat na 30 minuten in slaapstand. Na ontwaken wordt DPMS weer
   aangezet.
 - `hyprlock.conf` gebruikt dezelfde donkere kleuren en het accent als de
   balk. De wallpaper van het moment dient als wazige achtergrond.
 
+## Instellingenwidget (stap 10)
+
+De tabbladen **Hyprland** en **Systeem** in de balk schrijven via
+`settings.json` naar `generated/theme.lua` en `generated/monitor.lua`:
+
+- gaps binnen/buiten, randbreedte en afgeronde hoeken;
+- optionele connector, modus, positie en monitorschaal;
+- interface-schaal voor de toolkit-omgeving (BSPWM gebruikt die bij de
+  volgende login).
+
+Draait Hyprland, dan past `scripts/simter-wm-settings` de uiterlijke
+waarden meteen toe. De monitorregel wordt alleen live toegepast als de
+connector ook echt in `hyprctl monitors` voorkomt; anders wacht hij op de
+volgende login. Handmatig controleren:
+
+```sh
+scripts/simter-wm-settings --dry-run
+scripts/simter-wm-settings --write
+```
+
 ## Later
 
-Stap 10 schrijft `generated/theme.lua` en `generated/monitor.lua` vanuit de
-instellingenwidget en past wijzigingen live toe met `hyprctl`. Stap 11 zet
-deze map (of een symlink) in `~/.config/hypr/` en voegt de Hyprland-sessie
-toe aan SDDM.
+Stap 11 zet deze map (of een symlink) in `~/.config/hypr/` en voegt de
+Hyprland-sessie toe aan SDDM.
