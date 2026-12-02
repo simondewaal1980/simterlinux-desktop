@@ -10,6 +10,7 @@ hyprpaper
 hypridle
 hyprlock
 hyprpolkitagent
+hyprland-guiutils
 
 # BSPWM-sessie (X11)
 bspwm

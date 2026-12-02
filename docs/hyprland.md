@@ -68,6 +68,15 @@ commentaarregel en blijft de catch-all actief. Een vaste regel wordt bij de
 volgende login toegepast; de overige uiterlijke instellingen past het
 script live toe met `hyprctl keyword`.
 
+## Runtime-afhankelijkheid
+
+Hyprland 0.57 waarschuwt bij het starten wanneer `hyprland-guiutils`
+ontbreekt. Dat pakket levert de GUI-dialogen die Hyprland voor sommige
+meldingen en toestemmingsvragen gebruikt. Het staat in `packages.txt` en
+wordt door `scripts/install-packages.sh` meegeïnstalleerd. De controle kan
+desnoods worden uitgezet met `misc.disable_hyprland_guiutils_check`, maar
+dat verbergt alleen de waarschuwing; de dialogen blijven dan ontbreken.
+
 ## Statisch controleren
 
 ```sh
@@ -181,6 +190,8 @@ acties.
 - `hyprpaper.conf` preloadt de Debian-standaardwallpaper als startwaarde.
   Tijdens de sessie past `scripts/set-wallpaper` de gekozen wallpaper toe
   via `hyprctl hyprpaper`. De keuze zelf staat in `settings.json`.
+  `hyprpaper` 0.8.5 is tegen `librsvg-2` gelinkt en kan de Debian-SVG
+  rechtstreeks laden; een PNG-conversie is niet nodig.
 - `hypridle.conf` vergrendelt na 5 minuten, zet het scherm na 5,5 minuut
   uit en gaat na 30 minuten in slaapstand. Na ontwaken wordt DPMS weer
   aangezet.

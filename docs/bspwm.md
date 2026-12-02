@@ -44,18 +44,27 @@ aan te passen en geldt bij de volgende login. De wrapper start daarna
 `BspwmBackend.qml` verwacht. De Quickshell-balk is een zwevend paneel.
 
 Onder X11 vertrouwt de config niet op EWMH-struts. De vrije ruimte wordt met
-BSPWM-paddings gereserveerd:
+BSPWM-paddings gereserveerd. De instellingen zijn logische eenheden (zoals in
+`settings.json` en bij Hyprland); BSPWM zelf rekent in fysieke pixels. Daarom
+vermenigvuldigt `bspwmrc` gaps, randen, rounding en de balkmaat met
+`SIMTER_SCALING`:
 
 ```text
-top_padding    = barHoogte + 2 × barMarge + gapsOut   (balk boven)
-bottom_padding = barHoogte + 2 × barMarge + gapsOut   (balk onder)
-overige zijden = gapsOut
-window_gap     = gapsIn
+top_padding    = (barHoogte + 2 × barMarge + gapsOut) × schaal   (balk boven)
+bottom_padding = (barHoogte + 2 × barMarge + gapsOut) × schaal   (balk onder)
+overige zijden = gapsOut × schaal
+window_gap     = gapsIn × schaal
+border_width   = borderWidth × schaal
 ```
 
-Met de defaults (34 px balk, 8 px marge, gapsOut 12) is de balkzijde dus
-62 px. De balk blijft daardoor vrij van vensters, ook als de compositor geen
-strut doorgeeft.
+Met de defaults (34 px balk, 8 px marge, gapsOut 12) en 150% is de balkzijde
+dus 93 px: 75 px voor de balk inclusief marges en 18 px buitenruimte. De balk
+blijft daardoor vrij van vensters, ook als de compositor geen strut doorgeeft,
+en de gaps vallen visueel samen met Hyprland.
+
+`Xft.dpi` staat bewust op **96**. Qt schaalt via `QT_SCALE_FACTOR` en GTK via
+`GDK_SCALE`/`GDK_DPI_SCALE`; een `Xft.dpi` van 144 zou Qt dubbel schalen
+(1,5 × 1,5) en de balk en vensters veel te groot maken.
 
 ## Gegenereerde instellingen (stap 10)
 

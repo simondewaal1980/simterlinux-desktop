@@ -41,7 +41,8 @@ Simterlinux/
 │   ├── picom/              # picom-config voor BSPWM
 │   └── gtk-3.0/            # GTK-thema-koppeling (donker)
 ├── scripts/                # dev-link, update-check, set-wallpaper, wm-settings
-├── docs/                   # deze architectuur, later README
+├── docs/                   # architectuur, installatie, BSPWM en Hyprland
+├── README.md               # gebruik, sneltoetsen, probleemoplossing, rollback
 └── PROGRESS.md             # voortgang en afspraken
 ```
 
@@ -260,10 +261,11 @@ tests. Zonder herkenning of in testmodus blijft de statische terugval in
 
 De BSPWM-sessie reserveert de ruimte voor de zwevende balk niet via EWMH,
 maar met een `bspc`-padding aan de kant van de balk (balkhoogte + 2×marge +
-`gapsOut`) en `left/right/top/bottom_padding` voor de buitenmarges.
-`bspwmrc` leest daarvoor optioneel `~/.config/bspwm/generated/theme.sh`;
-zonder dat bestand gelden de donkere defaults. Details en sneltoetsen staan
-in `docs/bspwm.md`.
+`gapsOut`) en `left/right/top/bottom_padding` voor de buitenmarges. Omdat
+BSPWM in fysieke pixels werkt en de instellingen logisch zijn, worden die
+waarden met `SIMTER_SCALING` vermenigvuldigd. `bspwmrc` leest daarvoor
+optioneel `~/.config/bspwm/generated/theme.sh`; zonder dat bestand gelden de
+donkere defaults. Details en sneltoetsen staan in `docs/bspwm.md`.
 
 ## 7. Gegenereerde bestanden
 

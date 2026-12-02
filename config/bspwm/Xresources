@@ -1,9 +1,12 @@
 ! Simterlinux — X-resources voor de BSPWM-sessie.
 !
-! De kleuren volgen het donkere Theme-palet. De DPI komt overeen met 150%
-! op de 4K-monitor; Qt en GTK krijgen hun schaal via de sessie-wrapper.
+! De kleuren volgen het donkere Theme-palet.
+!
+! Xft.dpi blijft op 96: Qt schaalt via QT_SCALE_FACTOR en GTK via
+! GDK_SCALE/GDK_DPI_SCALE (beide 150%). Een Xft.dpi van 144 zou Qt dubbel
+! schalen (1,5 × 1,5), waardoor de balk en alle vensters te groot werden.
 
-Xft.dpi: 144
+Xft.dpi: 96
 Xft.antialias: true
 Xft.hinting: true
 Xft.hintstyle: hintslight

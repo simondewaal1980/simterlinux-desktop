@@ -1,23 +1,39 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0 t/m 11 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
-getest: de balk verschijnt, de klok loopt, de SNI-tray toont de beschikbare
-iconen, de gedeelde Bluetooth-popup werkt, het weer voor Eindhoven komt
-binnen, de updateteller leest de apt-lijsten, het volume volgt wpctl, het
-netwerk toont de bekabelde verbinding, de powermenu vraagt om bevestiging en
-een wallpaperwissel kleurt de balk meteen mee. Stap 8 (Hyprland-configuratie)
-is statisch gevalideerd met `Hyprland --verify-config`; stap 9 (BSPWM) met
-`sh -n`, `sxhkd`, `xrdb`, `picom --diagnostics` en een stub-test van
-`bspwmrc`. Stap 10 genereert de WM-configs vanuit de testbalk en past ze
-met stub-`bspc`/`hyprctl` live toe. Stap 11 levert `install.sh` en
-`uninstall.sh`: symlinks of kopieën, back-ups, manifest, sessiekeuze en een
-geteste rollback; de LXQt-configuratie en Bluetooth-autostart bleven
-ongewijzigd. De echte sessietest volgt in stap 12. De
-NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
+Status: **stap 0 t/m 11 klaar; stap 12 in uitvoering**. Stap 2 t/m 7 zijn op
+X11 in testmodus getest: de balk verschijnt, de klok loopt, de SNI-tray toont
+de beschikbare iconen, de gedeelde Bluetooth-popup werkt, het weer voor
+Eindhoven komt binnen, de updateteller leest de apt-lijsten, het volume volgt
+wpctl, het netwerk toont de bekabelde verbinding, de powermenu vraagt om
+bevestiging en een wallpaperwissel kleurt de balk meteen mee. Stap 8
+(Hyprland-configuratie) is statisch gevalideerd met
+`Hyprland --verify-config`; stap 9 (BSPWM) met `sh -n`, `sxhkd`, `xrdb`,
+`picom --diagnostics` en een stub-test van `bspwmrc`. Stap 10 genereert de
+WM-configs vanuit de testbalk en past ze met stub-`bspc`/`hyprctl` live toe.
+Stap 11 levert `install.sh` en `uninstall.sh`: symlinks of kopieën, back-ups,
+manifest, sessiekeuze en een geteste rollback; de LXQt-configuratie en
+Bluetooth-autostart bleven ongewijzigd.
+
+**Stap 12 (eindtest):** de LXQt-testbalk is opnieuw getest (4 tray-iconen,
+weer, updates, volume, netwerk, werkbladen, wallpaper/palet) en de
+BSPWM-sessie is in een geneste X-server (Xephyr) bewezen: tien werkbladen,
+balk op 75 px, top_padding 93 px bij 150%, gaps 8 px, rand 3 px, wallpaper,
+tray en werken zonder overlap. Daarbij zijn drie echte fouten gevonden en
+opgelost: (1) `Xft.dpi: 144` schaalde Qt dubbel bovenop `QT_SCALE_FACTOR`,
+(2) BSPWM-paddings/gaps werden niet met de sessieschaal omgerekend, waardoor
+de balk over vensters viel, en (3) `presel_*_border_color`/`urgent_border_color`
+bestaan niet in BSPWM 0.9.12. Hyprland start volgens de journal en
+`Hyprland --verify-config` is `config ok`; de visuele eindcontrole in een
+echte Hyprland-login staat nog open. `hyprland-guiutils` ontbreekt nog op het
+systeem (staat in `packages.txt`).
+
+De NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
 `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot-verificatie is geslaagd:
 `modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo` melden 620.70.10.
-Volgende actie: stap 12 (eindtest in LXQt, BSPWM en Hyprland + README).
+Volgende actie: inloggen in Hyprland via SDDM, de checklist afwerken
+(balk, tray, Bluetooth, wallpaper, sneltoetsen, picom-alternatief) en daarna
+stap 12 afronden.
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -71,7 +87,7 @@ Volgende actie: stap 12 (eindtest in LXQt, BSPWM en Hyprland + README).
 | 9 | **klaar** | BSPWM-configuratie |
 | 10 | **klaar** | Instellingen voor BSPWM en Hyprland |
 | 11 | **klaar** | Installer, sessiekeuze en LXQt-behoud |
-| 12 | open | Eindtest en documentatie |
+| 12 | **in uitvoering** | Eindtest en documentatie |
 
 ## Stap 0 — checklist
 
@@ -746,6 +762,30 @@ instellingentabs.
 - README met gebruik, sneltoetsen, probleemoplossing en rollback.
 - **Klaar wanneer:** alle drie de sessies bruikbaar zijn en de rollback werkt.
 
+**Stand op 2026-12-02:**
+
+- [x] LXQt-testbalk: 4 tray-iconen, weer, 0 updates (na `apt full-upgrade`),
+  volume 28%, netwerk `enp4s0`, klok, werkbladen en wallpaper/palet.
+- [x] BSPWM in Xephyr (1920×1080, 150%): tien werkbladen, balk 1920×75,
+  `top_padding=93`, `window_gap=8`, `border_width=3`, wallpaper, tray,
+  qterminal met 18 px buitenmarge en geen overlap; werkbladwissel
+  (1 → 3 → 5) volgt in de balk. Zonder en met picom gecontroleerd.
+- [x] Opgelost: dubbele Qt-schaling door `Xft.dpi: 144` (nu 96); BSPWM
+  schaalt gaps, randen, rounding en balkpadding nu met `SIMTER_SCALING`;
+  ongeldige `presel_*_border_color`/`urgent_border_color` vervangen door
+  `presel_feedback_color` (BSPWM 0.9.12).
+- [x] `README.md` met gebruik, balk, instellingen, sneltoetsen,
+  probleemoplossing, paden en rollback.
+- [x] `Hyprland --verify-config` → `config ok`; de journal toont een
+  Hyprland-start met `xdg-desktop-portal-hyprland` en de balk.
+- [ ] Echte Hyprland-login visueel afwerken (balk, tray, Bluetooth,
+  wallpaper, sneltoetsen) en zo nodig picom-alternatief controleren.
+- [ ] `hyprland-guiutils` installeren (`pkexec ./scripts/install-packages.sh`).
+
+Logs en bewijs: `~/.local/state/simterlinux/stap-12-lxqt-bar2.log`,
+`~/.local/state/simterlinux/wm-settings.log` en de tijdelijke screenshots
+`/tmp/opencode/stap12-bspwm-*.png` (Xephyr).
+
 ## Belangrijke risico’s
 
 - **Hyprland + NVIDIA 620:** KMS/modeset moet kloppen. Gebruik
@@ -762,10 +802,11 @@ instellingentabs.
   `Hyprland --verify-config -c config/hypr/hyprland.lua`. De config laadt
   `conf.d/*.lua` en `generated/*.lua` via het pad van `hyprland.lua` zelf.
 - **hyprpaper en SVG:** de Debian-standaardwallpaper is een SVG.
-  `scripts/set-wallpaper` geeft hem onder Hyprland aan hyprpaper; of
-  hyprpaper 0.8.5 SVG rechtstreeks rendert, blijkt in stap 12. Zo niet, dan
-  wordt de wallpaper in stap 12 naar PNG geconverteerd (of krijgt de
-  installer daarvoor een optie).
+  `scripts/set-wallpaper` geeft hem onder Hyprland aan hyprpaper.
+  `hyprpaper` 0.8.5 is tegen `librsvg-2` gelinkt, dus SVG-rendering is
+  ondersteund; de visuele bevestiging in een echte Hyprland-login staat nog
+  open. Zo nodig converteert de installer of het script de wallpaper naar
+  PNG.
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
   verschijnen mogelijk niet. Menu’s lopen via `QsMenuAnchor` en hebben een
   werkende DBusMenu-implementatie van de app nodig.
@@ -926,3 +967,23 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   De gebruikerssessies staan in `~/.local/share`; voor SDDM is eenmalig
   `sudo ./install.sh --system` nodig. De bestaande `bspwm.desktop` en
   `hyprland.desktop` werken al met de geïnstalleerde configuratie.
+- 2026-12-02: `hyprland-guiutils` aan `packages.txt` toegevoegd. Hyprland
+  0.57.2 waarschuwt bij het starten dat dit pakket ontbreekt; het is een
+  runtime-afhankelijkheid voor sommige dialogen. `docs/hyprland.md`
+  beschrijft de waarschuwing en de optie `misc.disable_hyprland_guiutils_check`.
+  Installeren: `pkexec ./scripts/install-packages.sh` of
+  `sudo apt install hyprland-guiutils`.
+- 2026-12-02: stap 12 grotendeels afgerond. `README.md` toegevoegd (gebruik,
+  balk, instellingen, sneltoetsen, probleemoplossing, paden, rollback).
+  LXQt-testbalk opnieuw gecontroleerd (4 tray-iconen, weer, updates, volume,
+  netwerk, werkbladen, wallpaper/palet). BSPWM in Xephyr bewezen op 150%:
+  balk 1920×75, `top_padding=93`, `window_gap=8`, `border_width=3`, tien
+  werkbladen, tray en qterminal zonder overlap; desktopwissel volgt in de
+  balk. Drie fouten opgelost: `Xft.dpi` van 144 naar 96 (dubbele
+  Qt-schaling), BSPWM-gaps/paddings/rounding worden nu met `SIMTER_SCALING`
+  geschaald, en de niet-bestaande BSPWM-instellingen
+  `presel_focus_border_color`, `presel_border_color` en
+  `urgent_border_color` zijn vervangen door `presel_feedback_color`.
+  Documentatie bijgewerkt in `docs/bspwm.md` en `docs/architecture.md`.
+  `Hyprland --verify-config` blijft `config ok`; de echte Hyprland-login en
+  de installatie van `hyprland-guiutils` staan nog open.
