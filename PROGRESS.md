@@ -1,12 +1,13 @@
 # Simterlinux — voortgang
 
-Laatst bijgewerkt: 2026-12-01
-Status: **stap 0, 1, 2, 3 en 4 klaar**. Stap 2 (QML-fundament), stap 3
-(balklayout, klok, werkbladen) en stap 4 (tray en Bluetooth) zijn op X11 in
-testmodus getest: de balk verschijnt, de klok loopt, de SNI-tray toont de
-beschikbare iconen en de gedeelde Bluetooth-popup opent, scant en toont
-apparaten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
-`fbdev=N`). Volgende actie: stap 5 (weer Eindhoven en updatetracker).
+Laatst bijgewerkt: 2026-12-02
+Status: **stap 0, 1, 2, 3, 4 en 5 klaar**. Stap 2 (QML-fundament), stap 3
+(balklayout, klok, werkbladen), stap 4 (tray en Bluetooth) en stap 5 (weer en
+updatetracker) zijn op X11 in testmodus getest: de balk verschijnt, de klok
+loopt, de SNI-tray toont de beschikbare iconen, de gedeelde Bluetooth-popup
+werkt, het weer voor Eindhoven komt binnen en de updateteller leest de
+apt-lijsten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
+`fbdev=N`). Volgende actie: stap 6 (volume, netwerk en powermenu).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -52,7 +53,7 @@ apparaten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
 | 2 | **klaar** | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | **klaar** | Balklayout, klok en werkbladen |
 | 4 | **klaar** | System tray en Bluetooth |
-| 5 | open | Weer Eindhoven en updatetracker |
+| 5 | **klaar** | Weer Eindhoven en updatetracker |
 | 6 | open | Volume, netwerk en powermenu |
 | 7 | open | Wallpaper/palette-engine + instellingen Thema/Balk |
 | 8 | open | Hyprland-configuratie |
@@ -340,6 +341,47 @@ Hyprland- en BSPWM-backend.
   waarden; offline geeft geen crash.
 - **Klaar wanneer:** beide widgets zonder netwerk netjes degraderen.
 
+**Uitgevoerd 2026-12-02:**
+
+- `scripts/simter-update-check` toegevoegd: leest met
+  `apt-get -s upgrade` de lokale apt-lijsten (geen root/netwerk), parseert
+  `Inst`-regels naar naam, nieuwe versie en of de origin “security” bevat, en
+  schrijft compacte JSON (`timestamp`, `count`, `security`, `packages`,
+  `error`). `--count` geeft `totaal security`; bij een apt-fout blijft de JSON
+  geldig en eindigt het script met 0.
+- `bar/Weather.qml` toegevoegd: compacte balkweergave (icoon + temperatuur) en
+  een popup met conditie, gevoelstemperatuur, min/max, wind, vochtigheid en
+  neerslag. Open-Meteo met de coördinaten uit `Config.weather`, tijdzone
+  `Europe/Amsterdam`, verversing elke `refreshMinutes` (15). De laatste goede
+  respons staat in `~/.cache/simterlinux/weather.json`; bij een netwerkfout
+  blijven die waarden staan met “Offline · cache van HH:mm”. Zonder cache
+  toont de balk `--°` en de popup een nette melding. `SIMTER_WEATHER_URL`
+  forceert een andere URL voor offline-tests.
+- `bar/Updates.qml` toegevoegd: balkbadge met icoon en aantal, popup met
+  aantal, security-aantal, pakketlijst en de knoppen “Vernieuwen” en
+  “Updaten”. “Updaten” start qterminal met
+  `sudo apt update && sudo apt full-upgrade`. Het script wordt gevonden via
+  `SIMTER_UPDATE_SCRIPT`, anders het repo-pad (ook via de symlink onder
+  `~/.config`) en daarna `~/.local/bin`; ontbreekt het of is de uitvoer
+  ongeldig, dan blijft de widget staan met een foutmelding.
+- `bar/Bar.qml`: weer en updates in de rechtergroep, één gedeelde
+  popupgroep voor Bluetooth/weer/updates, en functies voor openen, sluiten en
+  verversen. `bar/shell.qml` kreeg IPC-functies `toggleWeather`,
+  `refreshWeather`, `toggleUpdates`, `refreshUpdates`, `weatherInfo` en
+  `updatesInfo` (de info-functies loggen hun JSON voor tests).
+- **Test:** script met echte apt-lijsten gaf `0 0` en geldige JSON; met een
+  nep-`apt-get` (3 pakketten, 1 security) gaf het script `3 1` en de juiste
+  pakketlijst. Open-Meteo via curl gaf geldige JSON; de balk logde
+  “9°, Bewolkt”. De popups maten 504×486 px (weer) en 570×630 px (updates) op
+  150%; de gedeelde groep sloot de weerpopup toen updates opende. Offline met
+  cache: waarden bleven staan met `stale=true` en status “Offline · cache van
+  15:24”; offline zonder cache: `hasData=false`, `--°`, geen crash. Een
+  script met ongeldige uitvoer gaf `error="Kon de update-status niet lezen"`
+  zonder crash. Ook `quickshell -c simter-bar` vond het repo-script via de
+  symlink. Logs: `~/.local/state/simterlinux/stap-5*.log`.
+- **Klaar wanneer:** gehaald — beide widgets werken met data en degraderen
+  zonder netwerk of geldige update-uitvoer naar een leesbare melding.
+
 ### Stap 6 — Volume, netwerk en powermenu
 **Resultaat:** PipeWire-volume, netwerkstatus en power-popup.
 
@@ -442,6 +484,9 @@ instellingentabs.
   PNG-fallback of vast blauw palet.
 - **Updates:** de teller gebruikt de apt-lijsten; zonder recente
   `apt update` kan hij 0 tonen. Daarom is er een verversknop.
+- **Weer:** Open-Meteo kan onbereikbaar of traag zijn; de widget valt terug op
+  `~/.cache/simterlinux/weather.json` en toont “Offline”. Zonder cache blijft
+  `--°` staan. De widget probeert het na het verversingsinterval opnieuw.
 - **Power:** lock/reboot/shutdown vereisen de juiste polkit/logind-rechten en
   een bevestiging in de UI.
 
@@ -501,3 +546,11 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   `Discovering: yes` en 6 apparaten, sluiten werkt; LXQt-paneelknop opent
   dezelfde popup (540×468 px op 150%). Back-up van de oude bluetooth-map:
   `~/.config/simterlinux/backup-dev-link-20261201-222944/`.
+- 2026-12-02: stap 5 afgerond. `scripts/simter-update-check` (apt-simulatie
+  naar JSON), `bar/Weather.qml` (Open-Meteo, 15 min, cache/offline-fallback)
+  en `bar/Updates.qml` (apt-teller, security, pakketlijst, qterminal-updater);
+  weer en updates in de rechtergroep met één gedeelde popupgroep. Getest met
+  echte en nep-apt-lijsten, online weer, offline met en zonder cache, een
+  ongeldige scriptuitvoer en `quickshell -c simter-bar`. Logs:
+  `~/.local/state/simterlinux/stap-5*.log`; tijdelijke screenshots in
+  `/tmp/opencode/stap5-*.png`.

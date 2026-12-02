@@ -247,6 +247,7 @@ worden tijdens gebruik geschreven.
 | --- | --- | --- |
 | `~/.config/simterlinux/settings.json` | `SettingsPopup.qml` / `Config.qml` | alle widgets |
 | `~/.config/simterlinux/palette.json` | `Palette.qml` | `Theme.qml` |
+| `~/.cache/simterlinux/weather.json` | `Weather.qml` | `Weather.qml` (offline-fallback) |
 | `~/.config/hypr/generated/theme.conf` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.conf` |
 | `~/.config/hypr/generated/monitor.conf` | `SettingsPopup.qml` (tab Hyprland) | `hyprland.conf` |
 | `~/.config/bspwm/generated/theme.sh` | `SettingsPopup.qml` (tab BSPWM) | `bspwmrc` |

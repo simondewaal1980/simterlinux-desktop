@@ -2,7 +2,8 @@
 //
 // Links   werkbladen
 // Midden  klok met datum
-// Rechts  tray en Bluetooth; hier komen in stap 5–6 weer, volume enz.
+// Rechts  weer, updates, tray en Bluetooth; stap 6 voegt volume, netwerk en
+//         de powermenu toe.
 //
 // In testmodus (SIMTER_TEST=1) reserveert het paneel geen ruimte, zodat de
 // LXQt-panel en de bestaande sessie niet verspringen.
@@ -16,6 +17,12 @@ PanelWindow {
 
     property bool testMode: false
     property var backend: null
+
+    // Houdt bij welke popup open is; alle popups in de balk delen deze groep.
+    QtObject {
+        id: popupGroup
+        property var currentPopup: null
+    }
 
     readonly property int barHeight: Lib.Config.bar.height
     readonly property int barMargin: Lib.Config.bar.margin
@@ -100,6 +107,18 @@ PanelWindow {
         Row {
             spacing: Lib.Theme.spacingSmall
 
+            Weather {
+                id: weather
+                popupGroup: popupGroup
+                visible: Lib.Config.bar.widgets.weather
+            }
+
+            Updates {
+                id: updates
+                popupGroup: popupGroup
+                visible: Lib.Config.bar.widgets.updates
+            }
+
             Tray {
                 id: tray
             }
@@ -136,6 +155,7 @@ PanelWindow {
     // Gedeelde Bluetooth-popup; de knop hierboven opent hem.
     Lib.BluetoothPopup {
         id: bluetoothPopup
+        exclusiveGroup: popupGroup
     }
 
     function toggleBluetooth() {
@@ -146,7 +166,54 @@ PanelWindow {
         bluetoothPopup.toggleScan();
     }
 
+    function toggleWeather() {
+        weather.togglePopup();
+    }
+
+    function refreshWeather() {
+        weather.refresh();
+    }
+
+    function toggleUpdates() {
+        updates.togglePopup();
+    }
+
+    function refreshUpdates() {
+        updates.refresh();
+    }
+
+    // Compacte status voor tests en latere diagnoses (IPC).
+    function weatherInfo() {
+        const info = JSON.stringify({
+            hasData: weather.hasData,
+            temperature: weather.temperature,
+            condition: weather.condition,
+            stale: weather.stale,
+            loading: weather.loading,
+            error: weather.error,
+            status: weather.statusText
+        });
+        console.info("Simterlinux weer-info: " + info);
+        return info;
+    }
+
+    function updatesInfo() {
+        const info = JSON.stringify({
+            hasReport: updates.hasReport,
+            count: updates.count,
+            security: updates.security,
+            packages: updates.packages.length,
+            loading: updates.loading,
+            error: updates.error,
+            status: updates.statusText
+        });
+        console.info("Simterlinux updates-info: " + info);
+        return info;
+    }
+
     function closePopups() {
         bluetoothPopup.close();
+        weather.closePopup();
+        updates.closePopup();
     }
 }

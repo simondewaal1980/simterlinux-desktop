@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# simter-update-check — tel apt-updates voor de Simterlinux-balk.
+#
+# Leest alleen de lokale apt-lijsten via een simulatie; er is geen root of
+# netwerk nodig. zonder recente `apt update` kan de teller 0 zijn.
+#
+# Uitvoer (compact JSON op stdout):
+#   {
+#     "timestamp": 1764684000,
+#     "count": 3,
+#     "security": 1,
+#     "packages": [
+#       {"name": "alpha", "version": "1.1", "security": false},
+#       {"name": "beta",  "version": "2.1", "security": true}
+#     ],
+#     "error": null
+#   }
+#
+# Met --count: één regel "totaal security" (bijv. "3 1").
+# Bij een apt-fout blijft de uitvoer geldige JSON met "error" gevuld; het
+# script eindigt dan alsnog met 0, zodat de widget niet crasht.
+#
+# Gebruik:
+#   scripts/simter-update-check
+#   scripts/simter-update-check --count
+#   scripts/simter-update-check | head -c 400
+
+set -uo pipefail
+
+LC_ALL=C
+export LC_ALL
+
+MODE="json"
+case "${1:-}" in
+    "")
+        ;;
+    --count)
+        MODE="count"
+        ;;
+    -h|--help)
+        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+        exit 0
+        ;;
+    *)
+        echo "Onbekende optie: $1" >&2
+        echo "Gebruik: $0 [--count]" >&2
+        exit 2
+        ;;
+esac
+
+TMP="$(mktemp "${TMPDIR:-/tmp}/simter-update.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
+
+ERROR=""
+if ! apt-get -s upgrade >"$TMP" 2>/dev/null; then
+    ERROR="apt-get simulatie mislukt"
+fi
+
+TOTAL=0
+SECURITY=0
+PACKAGES=""
+
+# Regels zien er zo uit:
+#   Inst naam [oude-versie] (nieuwe-versie Debian:unstable [amd64])
+#   Inst naam (nieuwe-versie Debian-Security:unstable-security [amd64])
+# Het deel tussen haakjes bevat de origin; "security" daarin telt als
+# veiligheidsupdate.
+while IFS=$'\t' read -r NAME VERSION ORIGIN; do
+    [[ -z "$NAME" ]] && continue
+
+    TOTAL=$((TOTAL + 1))
+    IS_SECURITY=false
+    if [[ "${ORIGIN,,}" == *security* ]]; then
+        SECURITY=$((SECURITY + 1))
+        IS_SECURITY=true
+    fi
+
+    if [[ -n "$PACKAGES" ]]; then
+        PACKAGES+=", "
+    fi
+    PACKAGES+="{\"name\":\"$NAME\",\"version\":\"$VERSION\",\"security\":$IS_SECURITY}"
+done < <(sed -nE 's/^Inst ([^ ]+) (\[[^]]*\] )?\(([^ )]+) (.*)\)$/\1\t\3\t\4/p' "$TMP")
+
+TIMESTAMP="$(date +%s)"
+
+if [[ "$MODE" == "count" ]]; then
+    printf '%s %s\n' "$TOTAL" "$SECURITY"
+    exit 0
+fi
+
+if [[ -n "$ERROR" ]]; then
+    printf '{"timestamp":%s,"count":%s,"security":%s,"packages":[%s],"error":"%s"}\n' \
+        "$TIMESTAMP" "$TOTAL" "$SECURITY" "$PACKAGES" "$ERROR"
+else
+    printf '{"timestamp":%s,"count":%s,"security":%s,"packages":[%s],"error":null}\n' \
+        "$TIMESTAMP" "$TOTAL" "$SECURITY" "$PACKAGES"
+fi

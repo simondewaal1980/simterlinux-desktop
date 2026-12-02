@@ -83,6 +83,30 @@ ShellRoot {
             bar.toggleBluetoothScan();
         }
 
+        function toggleWeather() {
+            bar.toggleWeather();
+        }
+
+        function refreshWeather() {
+            bar.refreshWeather();
+        }
+
+        function toggleUpdates() {
+            bar.toggleUpdates();
+        }
+
+        function refreshUpdates() {
+            bar.refreshUpdates();
+        }
+
+        function weatherInfo() {
+            return bar.weatherInfo();
+        }
+
+        function updatesInfo() {
+            return bar.updatesInfo();
+        }
+
         function closePopups() {
             bar.closePopups();
         }
