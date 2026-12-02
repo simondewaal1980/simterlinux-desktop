@@ -628,7 +628,8 @@ instellingentabs.
   voor pavucontrol, nm-connection-editor, blueman, de polkit-agent en
   zenity. De buitenmarges worden met `top/right/bottom/left_padding`
   nagebootst; de balkzijde krijgt `balkhoogte + 2×marge + gapsOut` (default
-  62 px, boven of onder afhankelijk van `SIMTER_BAR_POSITION`).
+  62 px, boven of onder afhankelijk van `SIMTER_BAR_POSITION`; in stap 12
+  gecorrigeerd naar 93 px door de sessieschaal mee te rekenen).
   `generated/theme.sh` wordt optioneel geladen en overschrijft de defaults.
 - `config/bspwm/sxhkdrc` toegevoegd met dezelfde indeling als Hyprland:
   applicaties, vensteracties, focus/verplaatsen, tien werkbladen, scrollen,
@@ -642,7 +643,8 @@ instellingentabs.
 - `config/picom/picom.conf` toegevoegd: glx, schaduw, fade,
   inactive-opacity 0.96, dual_kawase-blur en afgeronde hoeken. `bspwmrc`
   geeft de actuele `SIMTER_ROUNDING` via `picom --corner-radius` mee.
-- `config/bspwm/Xresources` toegevoegd: donkere kleuren, `Xft.dpi: 144`,
+- `config/bspwm/Xresources` toegevoegd: donkere kleuren, `Xft.dpi: 144`
+  (in stap 12 naar 96 gecorrigeerd wegens dubbele Qt-schaling),
   cursor en xterm-instellingen; `bspwmrc` laadt dit met `xrdb -merge`.
 - Autostart met `pgrep`-guards: picom, sxhkd, dunst,
   lxqt-policykit-agent, xss-lock + i3lock, `quickshell -c simter-bar` en de
