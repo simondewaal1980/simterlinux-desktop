@@ -10,9 +10,11 @@ werkt, het weer voor Eindhoven komt binnen, de updateteller leest de
 apt-lijsten, het volume volgt wpctl, het netwerk toont de bekabelde verbinding,
 de powermenu vraagt om bevestiging en een wallpaperwissel kleurt de balk
 meteen mee. De NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB
-staat op `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot moet nog
-gebeuren (`modeset=Y`, `fbdev=N`, `nvidia-smi` 620).
-Volgende actie: na de reboot stap 8 (Hyprland-configuratie).
+staat op `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De eerste 620-boot gaf een
+zwart scherm met cursor doordat de GLX-symlink van het 620-pakket ontbrak; die
+is in `@` hersteld. De reboot-verificatie (`modeset=Y`, `fbdev=N`,
+`nvidia-smi` en `glxinfo` 620) staat nog open.
+Volgende actie: na de geslaagde 620-boot stap 8 (Hyprland-configuratie).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -54,7 +56,7 @@ Volgende actie: na de reboot stap 8 (Hyprland-configuratie).
 | Stap | Status | Onderwerp |
 | --- | --- | --- |
 | 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
-| 1 | **klaar** (620 geïnstalleerd, wacht op reboot) | Pakketten en NVIDIA controleren |
+| 1 | **klaar** (620 + GLX-fix; wacht op reboot-verificatie) | Pakketten en NVIDIA controleren |
 | 2 | **klaar** | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | **klaar** | Balklayout, klok en werkbladen |
 | 4 | **klaar** | System tray en Bluetooth |
@@ -199,9 +201,13 @@ vastgelegd.
   `grub.cfg` zijn bijgewerkt.
 - Back-up: `/var/backups/simterlinux/nvidia-20261202-162657/`;
   Timeshift-snapshot vóór de upgrade: `2026-12-02_16-27-00`.
-- **Open:** de lopende sessie gebruikt nog de 550-module (daarom meldt
-  `nvidia-smi` een version mismatch). Na de reboot horen `modeset=Y`,
-  `fbdev=N` en driver 620 te verschijnen. Zie `docs/nvidia-status.md`.
+- **Eerste 620-boot (2026-12-02):** zwart scherm met alleen de muiscursor.
+  De LXQt-sessie liep wel, maar Xorg kon `glxserver_nvidia` niet laden: in `@`
+  ontbrak de symlink
+  `libglxserver_nvidia.so -> libglxserver_nvidia.so.620.70.10`. Die is
+  hersteld; `scripts/install-nvidia-driver.sh` controleert hem nu ook.
+- **Open:** na de reboot `modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo`
+  620 controleren. Zie `docs/nvidia-status.md`.
 
 ### Stap 2 — QML-fundament
 **Resultaat:** minimale balk-shell, statisch donker palet, gedeelde
@@ -576,7 +582,9 @@ instellingentabs.
 - **Hyprland + NVIDIA 620:** KMS/modeset moet kloppen. Gebruik
   `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`; `fbdev=1` was onder 550 de
   crashbron en de 620-driver zet die optie standaard aan
-  (zwart scherm, zie `docs/nvidia-status.md`). Bij problemen: GRUB-regel
+  (zwart scherm, zie `docs/nvidia-status.md`). Let ook op de GLX-symlink
+  `libglxserver_nvidia.so`; zonder die link start Xorg met Mesa-GLX en blijft
+  het scherm zwart met alleen een cursor. Bij problemen: GRUB-regel
   tijdelijk aanpassen (beide `nvidia_drm.*` weghalen) of de
   Timeshift-snapshot van `@` terugzetten; `@home` blijft daarbij intact.
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
@@ -682,3 +690,9 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   `2026-12-02_16-27-00` en back-up
   `/var/backups/simterlinux/nvidia-20261202-162657/`. **Reboot nog open**;
   daarna `modeset=Y`, `fbdev=N`, `nvidia-smi` 620 controleren.
+- 2026-12-02: **incident 620-boot.** De eerste boot met 620 gaf een zwart
+  scherm met cursor; Xorg kon `glxserver_nvidia` niet laden omdat de symlink
+  `libglxserver_nvidia.so` in `@` ontbrak. De LXQt-sessie liep wel. De symlink
+  is hersteld; `scripts/install-nvidia-driver.sh` controleert hem nu. De
+  reboot-verificatie staat nog open; de snapshot `2026-12-02_16-27-00` is als
+  terugval gebruikt en blijft beschikbaar.

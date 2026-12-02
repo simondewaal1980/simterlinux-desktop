@@ -195,6 +195,29 @@ fi
 grep -q '^blacklist nouveau' /etc/modprobe.d/nvidia.conf \
     || die "nouveau wordt niet geblacklist in /etc/modprobe.d/nvidia.conf."
 
+# De 620-pakketten installeren de GLX-servermodule als
+# libglxserver_nvidia.so -> libglxserver_nvidia.so.620.70.10. Bij de overgang
+# vanaf de Debian-550-alternatives kan de oude glx-alternative die symlink
+# weghalen. Xorg start dan met Mesa-GLX en het scherm blijft zwart met alleen
+# een cursor. Controleer en herstel de symlink.
+GLX_DIR=/usr/lib/xorg/modules/extensions
+GLX_LINK="$GLX_DIR/libglxserver_nvidia.so"
+if [[ -d "$GLX_DIR" ]]; then
+    if [[ -L "$GLX_LINK" && ! -e "$GLX_LINK" ]]; then
+        rm -f "$GLX_LINK"
+    fi
+    if [[ ! -e "$GLX_LINK" ]]; then
+        glx_lib="$(find "$GLX_DIR" -maxdepth 1 -name 'libglxserver_nvidia.so.*' \
+            -printf '%f\n' | sort -V | tail -n1)"
+        if [[ -n "$glx_lib" ]]; then
+            ln -s "$glx_lib" "$GLX_LINK"
+            printf 'GLX-symlink hersteld: %s -> %s\n' "$GLX_LINK" "$glx_lib"
+        else
+            warn "geen libglxserver_nvidia.so.* gevonden; GLX-symlink niet hersteld."
+        fi
+    fi
+fi
+
 # De 550-pakketten laadden nvidia-drm via modules-load.d. De NVIDIA-pakketten
 # doen dat niet; zonder deze regel start Hyprland straks zonder /dev/dri.
 cat > /etc/modules-load.d/simterlinux-nvidia.conf <<'EOF'

@@ -125,6 +125,38 @@ dkms status
 
 Daarna is de NVIDIA-voorwaarde voor Hyprland (stap 8) vervuld.
 
+## Eerste 620-boot: zwart scherm met cursor (2026-12-02)
+
+De eerste boot met 620 (kernel 7.3.6) gaf een zwart scherm met alleen de
+muiscursor. De LXQt-sessie liep wel: `lxqt-session`, het paneel en vibe-typer
+startten volgens `~/.xsession-errors`. Xorg kon echter de NVIDIA-GLX-module
+niet laden:
+
+```text
+(WW) Warning, couldn't open module glxserver_nvidia
+(EE) NVIDIA: Failed to load module "glxserver_nvidia" (module does not exist, 0)
+(EE) NVIDIA(0): Failed to initialize the GLX module
+(II) AIGLX: Screen 0 is not DRI2 capable
+```
+
+Oorzaak: in `@` ontbrak de symlink
+
+```text
+/usr/lib/xorg/modules/extensions/libglxserver_nvidia.so
+  -> libglxserver_nvidia.so.620.70.10
+```
+
+Het 620-pakket `xserver-xorg-video-nvidia` bevat die symlink wel, maar bij de
+overgang van de Debian-550-alternatives naar de NVIDIA-620-pakketten is hij
+verwijderd. Zonder de module blijft alleen Mesa-GLX over, dat de NVIDIA-GPU
+niet kan aandrijven; GL/EGL-apps tekenen niets, vandaar het zwarte scherm met
+cursor.
+
+**Herstel (toegepast in `@`):** de symlink is teruggezet.
+`scripts/install-nvidia-driver.sh` controleert en herstelt hem nu ook na de
+installatie.
+De Timeshift-snapshot `2026-12-02_16-27-00` blijft als terugvaloptie staan.
+
 ## Noodgreep bij een zwart scherm
 
 1. Houd de powerknop ~10 s vast en start opnieuw.
@@ -147,5 +179,7 @@ Daarna is de NVIDIA-voorwaarde voor Hyprland (stap 8) vervuld.
 
 ## Open punt
 
-De reboot met 620 staat nog open. Zodra `modeset=Y`, `fbdev=N` en
-`nvidia-smi` 620 melden, kan stap 8 (Hyprland-configuratie) beginnen.
+De GLX-symlink is hersteld. De reboot met 620 moet nog geverifieerd worden:
+`glxinfo -B` hoort `OpenGL vendor string: NVIDIA Corporation` en driver
+`620.70.10` te melden, naast `modeset=Y`, `fbdev=N` en `nvidia-smi` 620.
+Daarna kan stap 8 (Hyprland-configuratie) beginnen.
