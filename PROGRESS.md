@@ -25,8 +25,8 @@ opgelost: (1) `Xft.dpi: 144` schaalde Qt dubbel bovenop `QT_SCALE_FACTOR`,
 de balk over vensters viel, en (3) `presel_*_border_color`/`urgent_border_color`
 bestaan niet in BSPWM 0.9.12. Hyprland start volgens de journal en
 `Hyprland --verify-config` is `config ok`; de visuele eindcontrole in een
-echte Hyprland-login staat nog open. `hyprland-guiutils` ontbreekt nog op het
-systeem (staat in `packages.txt`).
+echte Hyprland-login staat nog open. `hyprland-guiutils` is inmiddels
+geïnstalleerd.
 
 De NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
 `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot-verificatie is geslaagd:
@@ -778,9 +778,9 @@ instellingentabs.
   probleemoplossing, paden en rollback.
 - [x] `Hyprland --verify-config` → `config ok`; de journal toont een
   Hyprland-start met `xdg-desktop-portal-hyprland` en de balk.
+- [x] `hyprland-guiutils` geïnstalleerd (0.2.2-1+b2).
 - [ ] Echte Hyprland-login visueel afwerken (balk, tray, Bluetooth,
   wallpaper, sneltoetsen) en zo nodig picom-alternatief controleren.
-- [ ] `hyprland-guiutils` installeren (`pkexec ./scripts/install-packages.sh`).
 
 Logs en bewijs: `~/.local/state/simterlinux/stap-12-lxqt-bar2.log`,
 `~/.local/state/simterlinux/wm-settings.log` en de tijdelijke screenshots
@@ -987,3 +987,9 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   Documentatie bijgewerkt in `docs/bspwm.md` en `docs/architecture.md`.
   `Hyprland --verify-config` blijft `config ok`; de echte Hyprland-login en
   de installatie van `hyprland-guiutils` staan nog open.
+- 2026-12-02: `hyprland-guiutils` 0.2.2-1+b2 geïnstalleerd; de
+  Hyprland-waarschuwing bij het starten is daarmee weg. Een teststart zonder
+  DRM-master bevestigde de connector `HDMI-A-3` (3840×2160@60, schaal 1,5)
+  en een gereserveerde balkzone van 75 px; de echte presentatie moet via een
+  SDDM-login. De visuele Hyprland-checklist blijft het laatste open punt van
+  stap 12.
