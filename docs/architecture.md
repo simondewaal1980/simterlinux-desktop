@@ -252,6 +252,13 @@ geladen, bepaalt `shell.qml` op basis van de sessie:
 tests. Zonder herkenning of in testmodus blijft de statische terugval in
 `Workspaces.qml` actief.
 
+De BSPWM-sessie reserveert de ruimte voor de zwevende balk niet via EWMH,
+maar met een `bspc`-padding aan de kant van de balk (balkhoogte + 2×marge +
+`gapsOut`) en `left/right/top/bottom_padding` voor de buitenmarges.
+`bspwmrc` leest daarvoor optioneel `~/.config/bspwm/generated/theme.sh`;
+zonder dat bestand gelden de donkere defaults. Details en sneltoetsen staan
+in `docs/bspwm.md`.
+
 ## 7. Gegenereerde bestanden
 
 Deze bestanden staan niet in de repo (behalve de statische WM-configs) en
@@ -269,6 +276,9 @@ worden tijdens gebruik geschreven.
 
 Hyprland 0.57 leest `hyprland.lua` en niet meer `hyprland.conf`; de
 gegenereerde bestanden heten daarom `.lua`. Zie `docs/hyprland.md`.
+`bspwmrc` leest `generated/theme.sh`, past de paddings en kleuren toe en
+start `scripts/set-wallpaper --current` voor de wallpaper uit
+`settings.json`. Zie `docs/bspwm.md`.
 
 `palette.json` bevat minimaal:
 

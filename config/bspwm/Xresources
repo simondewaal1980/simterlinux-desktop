@@ -1,0 +1,38 @@
+! Simterlinux — X-resources voor de BSPWM-sessie.
+!
+! De kleuren volgen het donkere Theme-palet. De DPI komt overeen met 150%
+! op de 4K-monitor; Qt en GTK krijgen hun schaal via de sessie-wrapper.
+
+Xft.dpi: 144
+Xft.antialias: true
+Xft.hinting: true
+Xft.hintstyle: hintslight
+Xft.rgba: rgb
+
+Xcursor.theme: Adwaita
+Xcursor.size: 24
+
+*foreground: #e6eef2
+*background: #08141a
+*cursorColor: #3c8ce6
+
+*color0:  #08141a
+*color1:  #e05a5a
+*color2:  #4caf7d
+*color3:  #e0a83c
+*color4:  #3c8ce6
+*color5:  #a06ee0
+*color6:  #2b6db3
+*color7:  #c3d0d6
+*color8:  #1e3440
+*color9:  #ef7d7d
+*color10: #6fcb9a
+*color11: #f0c46a
+*color12: #62a7ee
+*color13: #b88ef0
+*color14: #5e9bd0
+*color15: #e6eef2
+
+XTerm*faceName: monospace
+XTerm*faceSize: 11
+XTerm*scrollBar: false

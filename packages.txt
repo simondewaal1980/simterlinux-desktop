@@ -16,6 +16,10 @@ bspwm
 sxhkd
 picom
 feh
+x11-xserver-utils
+qterminal
+pcmanfm-qt
+lxqt-policykit
 
 # Launchers en meldingen
 rofi

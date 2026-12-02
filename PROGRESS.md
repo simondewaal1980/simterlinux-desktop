@@ -1,20 +1,19 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0 t/m 8 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
+Status: **stap 0 t/m 9 klaar**. Stap 2 t/m 7 zijn op X11 in testmodus
 getest: de balk verschijnt, de klok loopt, de SNI-tray toont de beschikbare
 iconen, de gedeelde Bluetooth-popup werkt, het weer voor Eindhoven komt
 binnen, de updateteller leest de apt-lijsten, het volume volgt wpctl, het
 netwerk toont de bekabelde verbinding, de powermenu vraagt om bevestiging en
 een wallpaperwissel kleurt de balk meteen mee. Stap 8 (Hyprland-configuratie)
-is statisch gevalideerd met `Hyprland --verify-config`; de echte sessietest
-volgt in stap 12. De NVIDIA-driver is op
+is statisch gevalideerd met `Hyprland --verify-config`; stap 9 (BSPWM) met
+`sh -n`, `sxhkd`, `xrdb`, `picom --diagnostics` en een stub-test van
+`bspwmrc`. De echte sessietest volgt in stap 12. De NVIDIA-driver is op
 2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
 `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot-verificatie is geslaagd:
-`modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo` melden 620.70.10. De
-Hyprland-config is statisch gevalideerd met `--verify-config`; de echte
-sessietest volgt in stap 12.
-Volgende actie: stap 9 (BSPWM-configuratie).
+`modeset=Y`, `fbdev=N`, `nvidia-smi` en `glxinfo` melden 620.70.10.
+Volgende actie: stap 10 (instellingen voor BSPWM en Hyprland).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -65,7 +64,7 @@ Volgende actie: stap 9 (BSPWM-configuratie).
 | 6 | **klaar** | Volume, netwerk en powermenu |
 | 7 | **klaar** | Wallpaper/palette-engine + instellingen Thema/Balk |
 | 8 | **klaar** | Hyprland-configuratie |
-| 9 | open | BSPWM-configuratie |
+| 9 | **klaar** | BSPWM-configuratie |
 | 10 | open | Instellingen voor BSPWM en Hyprland |
 | 11 | open | Installer, sessiekeuze en LXQt-behoud |
 | 12 | open | Eindtest en documentatie |
@@ -594,12 +593,58 @@ instellingentabs.
 **Resultaat:** volledige BSPWM-desktop.
 
 - Bestanden: `config/bspwm/bspwmrc`, `config/bspwm/sxhkdrc`,
-  `config/picom/picom.conf`, Xresources, sessie-wrapper.
-- 10 desktops, gaps, borders, floating-regels, autostart, `top_padding` voor
-  de zwevende balk.
+  `config/picom/picom.conf`, `config/bspwm/Xresources`,
+  `config/bspwm/simterlinux-session`.
+- 10 desktops, gaps, borders, floating-regels, autostart, paddings voor de
+  zwevende balk.
 - Dezelfde sneltoetsen als Hyprland, vertaald naar `bspc`.
 - **Test:** `sh -n`, `sxhkd -c` syntax, picom-config; echte test in stap 12.
 - **Klaar wanneer:** de sessie statisch valide is.
+
+**Uitgevoerd 2026-12-02:**
+
+- `config/bspwm/bspwmrc` toegevoegd: tien desktops (`1`…`10`), gaps,
+  randbreedte, focus-/randkleuren, monocle-instellingen, floating-regels
+  voor pavucontrol, nm-connection-editor, blueman, de polkit-agent en
+  zenity. De buitenmarges worden met `top/right/bottom/left_padding`
+  nagebootst; de balkzijde krijgt `balkhoogte + 2×marge + gapsOut` (default
+  62 px, boven of onder afhankelijk van `SIMTER_BAR_POSITION`).
+  `generated/theme.sh` wordt optioneel geladen en overschrijft de defaults.
+- `config/bspwm/sxhkdrc` toegevoegd met dezelfde indeling als Hyprland:
+  applicaties, vensteracties, focus/verplaatsen, tien werkbladen, scrollen,
+  muisfocus, schermafdrukken (maim + xclip), vergrendelen/herladen en de
+  mediatoetsen. Bewuste verschillen staan in `docs/bspwm.md`: geen Special
+  workspace, geen cliphist (Wayland-only) en geen ingebouwde muisdrag.
+- `config/bspwm/simterlinux-session` toegevoegd: zet
+  `XDG_CURRENT_DESKTOP`/`XDG_SESSION_DESKTOP`, dezelfde 150%-schaal als
+  LXQt (`QT_SCALE_FACTOR=1.5`, `GDK_SCALE=2`, `GDK_DPI_SCALE=0.75`) en start
+  `bspwm -c config/bspwm/bspwmrc`.
+- `config/picom/picom.conf` toegevoegd: glx, schaduw, fade,
+  inactive-opacity 0.96, dual_kawase-blur en afgeronde hoeken. `bspwmrc`
+  geeft de actuele `SIMTER_ROUNDING` via `picom --corner-radius` mee.
+- `config/bspwm/Xresources` toegevoegd: donkere kleuren, `Xft.dpi: 144`,
+  cursor en xterm-instellingen; `bspwmrc` laadt dit met `xrdb -merge`.
+- Autostart met `pgrep`-guards: picom, sxhkd, dunst,
+  lxqt-policykit-agent, xss-lock + i3lock, `quickshell -c simter-bar` en de
+  wallpaper uit `settings.json`. `scripts/set-wallpaper` kreeg daarvoor
+  `--current` (leest `wallpaper` uit `settings.json`, anders de
+  Debian-standaard).
+- `docs/bspwm.md` beschrijft bestanden, sessiestart, werkbladen, paddings,
+  de gegenereerde `theme.sh`-variabelen, sneltoetsen, verschillen met
+  Hyprland, autostart, testcommando’s en de rol van stap 10/11.
+- **Test:** `sh -n config/bspwm/bspwmrc`, `bash -n simterlinux-session` en
+  `bash -n scripts/set-wallpaper` slagen; `xrdb -n -merge` verwerkt de
+  X-resources zonder fouten; `picom --config … --diagnostics` eindigt met
+  exit 0 en leest de config; `sxhkd -c …` blijft draaien tot de timeout
+  (alleen “already grabbed”-meldingen door de actieve LXQt-sessie);
+  `scripts/set-wallpaper --current` kiest met lege instellingen de
+  ceratopsian-default. Met stub-`bspc` gaf `bspwmrc` de verwachte waarden:
+  `window_gap 5`, `border_width 2`, `top_padding 62`, `right/bottom/left
+  padding 12` en `--corner-radius 8`; met een tijdelijke `theme.sh`
+  (gaps 8/16, rand 3, rounding 12, balk 40/10) werd dat `top_padding 76`
+  en `--corner-radius 12`.
+- **Klaar wanneer:** gehaald — de BSPWM-sessie is statisch valide; de echte
+  test volgt in stap 12.
 
 ### Stap 10 — Instellingen voor BSPWM en Hyprland
 **Resultaat:** de overige instellingentabs en generated configs.
@@ -676,6 +721,13 @@ instellingentabs.
   `--°` staan. De widget probeert het na het verversingsinterval opnieuw.
 - **Power:** lock/reboot/shutdown vereisen de juiste polkit/logind-rechten en
   een bevestiging in de UI.
+- **Picom op NVIDIA:** de config is met `picom --diagnostics` gevalideerd
+  (glx, dual_kawase), maar echte compositie volgt in stap 12. Bij flikkering
+  of hoge latency: `backend = "xrender"` proberen of picom tijdelijk niet
+  autostarten; BSPWM en de balk werken ook zonder compositor.
+- **BSPWM-sneltoetsen in de testmodus:** sxhkd kan in de actieve LXQt-sessie
+  “already grabbed”-meldingen geven. Dat is een botsing met LXQt, geen
+  configuratiefout; in de echte BSPWM-sessie is sxhkd de enige grabber.
 
 ## Handige paden
 
@@ -774,3 +826,11 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   cliphist. `Hyprland --verify-config` geeft `config ok` vanuit de repo,
   met absoluut pad en via een nagebootste `~/.config/hypr`. Documentatie:
   `docs/hyprland.md`; architecture bijgewerkt naar `.lua`-generated-bestanden.
+- 2026-12-02: stap 9 afgerond. BSPWM-sessie met `bspwmrc` (tien desktops,
+  paddings voor de zwevende balk, kleuren, floating-regels en autostart),
+  `sxhkdrc` (zelfde indeling als Hyprland), `simterlinux-session`
+  (150%-schaal), `Xresources` en `picom.conf`. `scripts/set-wallpaper` kreeg
+  `--current` voor de wallpaper uit `settings.json`. Statisch getest met
+  `sh -n`/`bash -n`, `xrdb -n`, `picom --diagnostics`, `sxhkd -c` en een
+  stub-`bspc`-run (top_padding 62/76, corner-radius 8/12). Documentatie:
+  `docs/bspwm.md`.

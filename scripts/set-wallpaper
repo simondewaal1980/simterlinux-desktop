@@ -4,6 +4,7 @@
 # Gebruik:
 #   scripts/set-wallpaper --list       # één bruikbare afbeelding per thema
 #   scripts/set-wallpaper --default    # het standaard (Debian) wallpaper
+#   scripts/set-wallpaper --current    # de keuze uit settings.json
 #   scripts/set-wallpaper <pad>        # meteen toepassen
 #
 # Het script schrijft nooit naar ~/.config/pcmanfm-qt of ~/.config/lxqt.
@@ -105,6 +106,28 @@ default_wallpaper() {
     list_wallpapers | dedupe | head -n 1
 }
 
+# De wallpaperkeuze uit de Quickshell-instellingen. Zonder keuze (of zonder
+# settings.json) is het resultaat leeg en gebruikt de aanroeper --default.
+current_wallpaper() {
+    local settings="${XDG_CONFIG_HOME:-$HOME/.config}/simterlinux/settings.json"
+    [[ -f "$settings" ]] || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+
+    python3 - "$settings" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        data = json.load(handle)
+    value = data.get("wallpaper", "")
+    if isinstance(value, str) and value:
+        print(value)
+except Exception:
+    pass
+PY
+}
+
 apply_wallpaper() {
     local path="$1"
 
@@ -162,6 +185,14 @@ case "${1:-}" in
         ;;
     --default)
         default_wallpaper
+        ;;
+    --current)
+        configured="$(current_wallpaper)"
+        if [[ -n "$configured" && -f "$configured" ]]; then
+            apply_wallpaper "$configured"
+        else
+            apply_wallpaper "$(default_wallpaper)"
+        fi
         ;;
     ""|-h|--help)
         awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"

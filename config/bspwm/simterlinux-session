@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Simterlinux — BSPWM-sessiestart.
+#
+# Deze wrapper zet de omgeving gelijk aan de bestaande LXQt-sessie (150% op de
+# 4K-monitor), laadt de X-resources en start BSPWM met de config uit deze map.
+# Stap 11 maakt hiervoor een .desktop-bestand voor SDDM.
+#
+# Handmatig testen vanuit een VT of een bestaande X-sessie:
+#   config/bspwm/simterlinux-session
+
+set -euo pipefail
+
+CONFIG_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+export XDG_CURRENT_DESKTOP="BSPWM:Simterlinux"
+export XDG_SESSION_DESKTOP="bspwm"
+export DESKTOP_SESSION="bspwm"
+
+# Zelfde effectieve schaal als de huidige LXQt-sessie op 3840×2160.
+export QT_SCALE_FACTOR=1.5
+export QT_AUTO_SCREEN_SCALE_FACTOR=0
+export GDK_SCALE=2
+export GDK_DPI_SCALE=0.75
+
+# BSPWM zet zelf XDG_SESSION_TYPE=x11 en het socket; niet vooraf forceren.
+exec bspwm -c "$CONFIG_DIR/bspwmrc"
