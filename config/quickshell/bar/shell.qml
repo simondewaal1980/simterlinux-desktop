@@ -68,6 +68,7 @@ ShellRoot {
 
         testMode: root.testMode
         backend: backendLoader.item
+        sessionKind: root.sessionKind
     }
 
     // IPC voor tests en latere bediening op afstand:
@@ -99,12 +100,52 @@ ShellRoot {
             bar.refreshUpdates();
         }
 
+        function toggleVolume() {
+            bar.toggleVolume();
+        }
+
+        function setVolumePercent(percent: int) {
+            bar.setVolumePercent(percent);
+        }
+
+        function toggleMute() {
+            bar.toggleMute();
+        }
+
+        function refreshNetwork() {
+            bar.refreshNetwork();
+        }
+
+        function toggleNetwork() {
+            bar.toggleNetwork();
+        }
+
+        function togglePower() {
+            bar.togglePower();
+        }
+
+        function powerAction(name: string, confirm: bool) {
+            bar.powerAction(name, confirm);
+        }
+
         function weatherInfo() {
             return bar.weatherInfo();
         }
 
         function updatesInfo() {
             return bar.updatesInfo();
+        }
+
+        function volumeInfo() {
+            return bar.volumeInfo();
+        }
+
+        function networkInfo() {
+            return bar.networkInfo();
+        }
+
+        function powerInfo() {
+            return bar.powerInfo();
         }
 
         function closePopups() {

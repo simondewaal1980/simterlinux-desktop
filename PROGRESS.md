@@ -1,13 +1,15 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0, 1, 2, 3, 4 en 5 klaar**. Stap 2 (QML-fundament), stap 3
-(balklayout, klok, werkbladen), stap 4 (tray en Bluetooth) en stap 5 (weer en
-updatetracker) zijn op X11 in testmodus getest: de balk verschijnt, de klok
-loopt, de SNI-tray toont de beschikbare iconen, de gedeelde Bluetooth-popup
-werkt, het weer voor Eindhoven komt binnen en de updateteller leest de
-apt-lijsten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
-`fbdev=N`). Volgende actie: stap 6 (volume, netwerk en powermenu).
+Status: **stap 0, 1, 2, 3, 4, 5 en 6 klaar**. Stap 2 (QML-fundament), stap 3
+(balklayout, klok, werkbladen), stap 4 (tray en Bluetooth), stap 5 (weer en
+updatetracker) en stap 6 (volume, netwerk en powermenu) zijn op X11 in
+testmodus getest: de balk verschijnt, de klok loopt, de SNI-tray toont de
+beschikbare iconen, de gedeelde Bluetooth-popup werkt, het weer voor Eindhoven
+komt binnen, de updateteller leest de apt-lijsten, het volume volgt wpctl, het
+netwerk toont de bekabelde verbinding en de powermenu vraagt om bevestiging.
+De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`, `fbdev=N`).
+Volgende actie: stap 7 (wallpaper/palette-engine en instellingen Thema/Balk).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -54,7 +56,7 @@ apt-lijsten. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
 | 3 | **klaar** | Balklayout, klok en werkbladen |
 | 4 | **klaar** | System tray en Bluetooth |
 | 5 | **klaar** | Weer Eindhoven en updatetracker |
-| 6 | open | Volume, netwerk en powermenu |
+| 6 | **klaar** | Volume, netwerk en powermenu |
 | 7 | open | Wallpaper/palette-engine + instellingen Thema/Balk |
 | 8 | open | Hyprland-configuratie |
 | 9 | open | BSPWM-configuratie |
@@ -395,6 +397,48 @@ Hyprland- en BSPWM-backend.
   alleen met testvlag.
 - **Klaar wanneer:** de drie widgets werken zonder UPower-afhankelijkheid.
 
+**Uitgevoerd 2026-12-02:**
+
+- `bar/Volume.qml` toegevoegd: icoon en percentage in de balk, popup met
+  schuifregelaar en mute-knop, scrollen op het icoon past 5% aan. Primair
+  Quickshell `Pipewire.defaultAudioSink`; als die node geen eigen volume
+  meldt (de bluetooth-route meldt 0 terwijl WirePlumber 44% kent), gebruikt de
+  widget automatisch `wpctl get-volume`/`set-volume`/`set-mute`. De
+  wpctl-opdrachten lopen via een wachtrij en verouderde uitlezingen mogen een
+  net gezette waarde niet overschrijven.
+- `bar/Network.qml` toegevoegd: icoon voor wifi, bekabeld of offline, popup
+  met status, type, interface, netwerk, IP en (bij wifi) signaal. Primair
+  `Quickshell.Networking`; omdat die module hier geen apparaten ziet en
+  NetworkManager `enp4s0` als unmanaged meldt, valt de widget terug op
+  `nmcli` + `ip -brief -4 addr` (elke 5 s). Daarmee toont hij de echte
+  bekabelde verbinding en `192.168.1.145`.
+- `bar/PowerMenu.qml` toegevoegd: vergrendelen, slaapstand, afmelden,
+  herstarten en afsluiten. De laatste drie vragen om bevestiging in de popup.
+  Commando's per sessie: `hyprlock`/`hyprctl dispatch exit` onder Hyprland,
+  `i3lock`/`bspc quit` onder BSPWM, `lxqt-leave --logout` zonder WM, en
+  `systemctl suspend|reboot|poweroff`. In testmodus worden acties geweigerd;
+  `SIMTER_ALLOW_POWER=1` heft dat op en `SIMTER_POWER_DRYRUN=1` logt alleen de
+  commando-regel.
+- `bar/Bar.qml`: volume en netwerk in de rechtergroep, powermenu helemaal
+  rechts; de tijdelijke “Simterlinux”-plaatsaanduiding is weg. Nieuwe functies
+  voor openen/sluiten, volume, netwerk en power. `bar/shell.qml` kreeg IPC voor
+  `toggleVolume`, `setVolumePercent`, `toggleMute`, `refreshNetwork`,
+  `toggleNetwork`, `togglePower`, `powerAction`, `volumeInfo`,
+  `networkInfo` en `powerInfo`; de balk krijgt nu ook `sessionKind`.
+- **Test:** volume 44% → 60% → 44% en mute aan/uit via IPC, telkens
+  gecontroleerd met `wpctl get-volume`; twee snelle wijzigingen (60%, 40%)
+  eindigden correct op 40%. Popups maten 510×336 px (volume), 540×450 px
+  (netwerk) en 480×516 px (power) op 150%; de gedeelde popupgroep sloot de
+  vorige popup. Netwerk meldde `ethernet · Bekabeld · 192.168.1.145`. De
+  power-bevestiging zette `pending=shutdown` en voerde pas na bevestiging uit;
+  in testmodus werd “Afsluiten geweigerd” gelogd. Met
+  `SIMTER_ALLOW_POWER=1 SIMTER_POWER_DRYRUN=1` zijn de commando's voor BSPWM
+  (`i3lock`, `bspc quit`) en Hyprland (`hyprlock`, `hyprctl dispatch exit`)
+  gecontroleerd zonder ze uit te voeren. Ook `quickshell -c simter-bar` werkt;
+  geen QML-fouten. Logs: `~/.local/state/simterlinux/stap-6*.log`.
+- **Klaar wanneer:** gehaald — de drie widgets werken zonder UPower of een
+  actieve WM en degraderen naar wpctl, nmcli/ip of een geblokkeerde actie.
+
 ### Stap 7 — Wallpaper/palette-engine en instellingen Thema/Balk
 **Resultaat:** kleuren uit wallpaper, wallpaperkeuze en de eerste twee
 instellingentabs.
@@ -554,3 +598,9 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   ongeldige scriptuitvoer en `quickshell -c simter-bar`. Logs:
   `~/.local/state/simterlinux/stap-5*.log`; tijdelijke screenshots in
   `/tmp/opencode/stap5-*.png`.
+- 2026-12-02: stap 6 afgerond. `bar/Volume.qml` (PipeWire + wpctl-terugval,
+  slider/mute/scroll), `bar/Network.qml` (Quickshell Networking + nmcli/ip) en
+  `bar/PowerMenu.qml` (vijf acties, bevestiging, testmodus/dry-run); balk en
+  IPC uitgebreid, tijdelijke plaatsaanduiding verwijderd. Getest: volume
+  wijzigen/muten, netwerkdetails, popupgroep, bevestigingsflow en commando's
+  voor BSPWM/Hyprland. Logs: `~/.local/state/simterlinux/stap-6*.log`.

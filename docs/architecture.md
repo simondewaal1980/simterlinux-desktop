@@ -82,6 +82,11 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | `bar/PowerMenu.qml` | Popup met lock/suspend/logout/reboot/shutdown, met bevestiging. |
 | `bar/SettingsPopup.qml` | Instellingen in tabs: Thema, Balk, BSPWM, Hyprland, Systeem. |
 
+Fallbacks: `Volume` gebruikt PipeWire en schakelt per sink over op `wpctl`
+als de node geen eigen volume meldt (zoals bluetooth-routes); `Network`
+gebruikt `Quickshell.Networking` en valt terug op `nmcli` + `ip`; `PowerMenu`
+weigert acties in testmodus en kan met `SIMTER_POWER_DRYRUN=1` alleen loggen.
+
 ### Gedeelde lib
 
 | Bestand | Verantwoordelijkheid |

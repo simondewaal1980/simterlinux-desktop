@@ -2,8 +2,7 @@
 //
 // Links   werkbladen
 // Midden  klok met datum
-// Rechts  weer, updates, tray en Bluetooth; stap 6 voegt volume, netwerk en
-//         de powermenu toe.
+// Rechts  weer, updates, volume, netwerk, tray, Bluetooth en de powermenu.
 //
 // In testmodus (SIMTER_TEST=1) reserveert het paneel geen ruimte, zodat de
 // LXQt-panel en de bestaande sessie niet verspringen.
@@ -17,6 +16,7 @@ PanelWindow {
 
     property bool testMode: false
     property var backend: null
+    property string sessionKind: "none"
 
     // Houdt bij welke popup open is; alle popups in de balk delen deze groep.
     QtObject {
@@ -119,6 +119,18 @@ PanelWindow {
                 visible: Lib.Config.bar.widgets.updates
             }
 
+            Volume {
+                id: volume
+                popupGroup: popupGroup
+                visible: Lib.Config.bar.widgets.volume
+            }
+
+            Network {
+                id: network
+                popupGroup: popupGroup
+                visible: Lib.Config.bar.widgets.network
+            }
+
             Tray {
                 id: tray
             }
@@ -142,12 +154,12 @@ PanelWindow {
                 visible: tray.visible || bluetoothGroup.visible
             }
 
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Simterlinux"
-                color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.8)
-                font.pixelSize: Lib.Theme.fontSizeSmall
-                font.letterSpacing: 0.5
+            PowerMenu {
+                id: powerPopup
+                popupGroup: popupGroup
+                sessionKind: root.sessionKind
+                testMode: root.testMode
+                visible: Lib.Config.bar.widgets.power
             }
         }
     }
@@ -182,6 +194,39 @@ PanelWindow {
         updates.refresh();
     }
 
+    function toggleVolume() {
+        volume.togglePopup();
+    }
+
+    function setVolumePercent(percent) {
+        volume.setVolume(Number(percent) / 100);
+    }
+
+    function toggleMute() {
+        volume.toggleMute();
+    }
+
+    function refreshNetwork() {
+        network.refresh();
+    }
+
+    function toggleNetwork() {
+        network.togglePopup();
+    }
+
+    function togglePower() {
+        powerPopup.togglePopup();
+    }
+
+    function powerAction(name, confirm) {
+        if (confirm === true || confirm === "true") {
+            powerPopup.pendingAction = name;
+            powerPopup.perform(name);
+        } else {
+            powerPopup.request(name);
+        }
+    }
+
     // Compacte status voor tests en latere diagnoses (IPC).
     function weatherInfo() {
         const info = JSON.stringify({
@@ -211,9 +256,43 @@ PanelWindow {
         return info;
     }
 
+    function volumeInfo() {
+        const info = JSON.stringify({
+            percent: volume.percent,
+            muted: volume.muted,
+            device: volume.deviceName,
+            source: volume.pipewireUsable ? "pipewire" : "wpctl",
+            error: volume.fallbackError
+        });
+        console.info("Simterlinux volume-info: " + info);
+        return info;
+    }
+
+    function networkInfo() {
+        const info = JSON.stringify({
+            connected: network.connected,
+            kind: network.kind,
+            label: network.label,
+            interface: network.interfaceName,
+            address: network.address,
+            signal: network.signal,
+            source: network.usingQuickshell ? "quickshell" : "nmcli/ip",
+            error: network.pollError
+        });
+        console.info("Simterlinux netwerk-info: " + info);
+        return info;
+    }
+
+    function powerInfo() {
+        return powerPopup.powerInfo();
+    }
+
     function closePopups() {
         bluetoothPopup.close();
         weather.closePopup();
         updates.closePopup();
+        volume.closePopup();
+        network.closePopup();
+        powerPopup.closePopup();
     }
 }
