@@ -9,9 +9,10 @@ loopt, de SNI-tray toont de beschikbare iconen, de gedeelde Bluetooth-popup
 werkt, het weer voor Eindhoven komt binnen, de updateteller leest de
 apt-lijsten, het volume volgt wpctl, het netwerk toont de bekabelde verbinding,
 de powermenu vraagt om bevestiging en een wallpaperwissel kleurt de balk
-meteen mee. De NVIDIA-modeset-fix wacht nog op een reboot (`modeset=Y`,
-`fbdev=N`).
-Volgende actie: stap 8 (Hyprland-configuratie).
+meteen mee. De NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB
+staat op `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot moet nog
+gebeuren (`modeset=Y`, `fbdev=N`, `nvidia-smi` 620).
+Volgende actie: na de reboot stap 8 (Hyprland-configuratie).
 
 > Lees bij het hervatten eerst dit bestand. Begin daarna met de eerstvolgende
 > open stap. Lees alleen de bestanden die bij die stap horen.
@@ -53,7 +54,7 @@ Volgende actie: stap 8 (Hyprland-configuratie).
 | Stap | Status | Onderwerp |
 | --- | --- | --- |
 | 0 | **klaar** | Veilige basis, back-ups, Git, mappen, dev-links |
-| 1 | **klaar** (modeset-fix wacht op reboot) | Pakketten en NVIDIA controleren |
+| 1 | **klaar** (620 geïnstalleerd, wacht op reboot) | Pakketten en NVIDIA controleren |
 | 2 | **klaar** | QML-fundament: thema, config, UI-bouwstenen |
 | 3 | **klaar** | Balklayout, klok en werkbladen |
 | 4 | **klaar** | System tray en Bluetooth |
@@ -174,12 +175,33 @@ vastgelegd.
   `nvidia-drmdrmfb` overschakelt. `nvidia_drm.fbdev=1` is in driver 550
   EXPERIMENTEEL en botst met kernel 7.3.6; `nvidia_drm.modeset=1` is niet de
   schuldige. Volledige analyse: `docs/nvidia-status.md`.
-- **Correctie klaar, nog niet toegepast:**
-  `scripts/enable-nvidia-modeset.sh` zet alleen `nvidia_drm.modeset=1`
-  (zonder `fbdev`), maakt een back-up, werkt initramfs/GRUB bij en is
-  idempotent. `--dry-run` getest: `quiet nvidia_drm.modeset=1`.
-  De gebruiker draait het script en reboot; daarna `modeset=Y`, `fbdev=N`.
+- **Correctie (2026-12-02 toegepast):**
+  `scripts/enable-nvidia-modeset.sh` zet `nvidia_drm.modeset=1` én
+  `nvidia_drm.fbdev=0`, maakt een back-up, werkt initramfs/GRUB bij en is
+  idempotent. De 620-driver heeft `fbdev` standaard aan; expliciet `fbdev=0`
+  houdt de console-overname uit die onder 550 crashte.
 - **Niet meer doen:** `nvidia_drm.fbdev=1` op driver 550 + kernel 7.3.6.
+
+**Driver-upgrade 2026-12-02:**
+
+- Debian sid levert nog 550.163.01; NVIDIA's officiële CUDA-repository voor
+  Debian 13 levert **620.70.10-1**. Die is geïnstalleerd met
+  `scripts/install-nvidia-driver.sh`, inclusief keyring, 620-pinning, open
+  kernelmodule en `nvidia-driver-cuda` (voor `nvidia-smi`).
+- DKMS bouwt `nvidia/620.70.10` voor `7.3.6+deb14-amd64` én
+  `6.12.118+deb13-amd64`; beide modules zijn aanwezig.
+- `/etc/modules-load.d/simterlinux-nvidia.conf` laadt `nvidia`,
+  `nvidia-modeset` en `nvidia-drm` bij het opstarten. De oude 550-pakketten
+  deden dat via een bestand dat bij de overgang verdween.
+- `/etc/modprobe.d/nvidia.conf` is hersteld (de oude alternatives lieten een
+  `.dpkg-new` achter); `nouveau`/`nova-core` zijn geblacklist.
+- GRUB: `quiet nvidia_drm.modeset=1 nvidia_drm.fbdev=0`; initramfs en
+  `grub.cfg` zijn bijgewerkt.
+- Back-up: `/var/backups/simterlinux/nvidia-20261202-162657/`;
+  Timeshift-snapshot vóór de upgrade: `2026-12-02_16-27-00`.
+- **Open:** de lopende sessie gebruikt nog de 550-module (daarom meldt
+  `nvidia-smi` een version mismatch). Na de reboot horen `modeset=Y`,
+  `fbdev=N` en driver 620 te verschijnen. Zie `docs/nvidia-status.md`.
 
 ### Stap 2 — QML-fundament
 **Resultaat:** minimale balk-shell, statisch donker palet, gedeelde
@@ -551,11 +573,12 @@ instellingentabs.
 
 ## Belangrijke risico’s
 
-- **Hyprland + NVIDIA 550:** KMS/modeset moet kloppen. Gebruik **alleen**
-  `nvidia_drm.modeset=1`; `nvidia_drm.fbdev=1` crasht de kernel op kernel
-  7.3.6 (zwart scherm, zie `docs/nvidia-status.md`). Bij problemen: GRUB-regel
-  tijdelijk aanpassen (`nvidia_drm.modeset=0`) of de Timeshift-snapshot van
-  `@` terugzetten; `@home` blijft daarbij intact.
+- **Hyprland + NVIDIA 620:** KMS/modeset moet kloppen. Gebruik
+  `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`; `fbdev=1` was onder 550 de
+  crashbron en de 620-driver zet die optie standaard aan
+  (zwart scherm, zie `docs/nvidia-status.md`). Bij problemen: GRUB-regel
+  tijdelijk aanpassen (beide `nvidia_drm.*` weghalen) of de
+  Timeshift-snapshot van `@` terugzetten; `@home` blijft daarbij intact.
 - **Tray:** Quickshell ondersteunt SNI; heel oude XEmbed-only tray-apps
   verschijnen mogelijk niet. Menu’s lopen via `QsMenuAnchor` en hebben een
   werkende DBusMenu-implementatie van de app nodig.
@@ -650,3 +673,12 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   IPC uitgebreid, tijdelijke plaatsaanduiding verwijderd. Getest: volume
   wijzigen/muten, netwerkdetails, popupgroep, bevestigingsflow en commando's
   voor BSPWM/Hyprland. Logs: `~/.local/state/simterlinux/stap-6*.log`.
+- 2026-12-02: NVIDIA-driver bijgewerkt van 550.163.01 naar **620.70.10-1**
+  via NVIDIA's CUDA-repository (Debian sid levert alleen 550). Open
+  kernelmodule via DKMS voor kernel 7.3.6 én 6.12; `nvidia-driver-cuda`
+  toegevoegd voor `nvidia-smi`. GRUB staat op
+  `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`; modules-load en nouveau-blacklist
+  hersteld; initramfs/GRUB bijgewerkt. Timeshift-snapshot
+  `2026-12-02_16-27-00` en back-up
+  `/var/backups/simterlinux/nvidia-20261202-162657/`. **Reboot nog open**;
+  daarna `modeset=Y`, `fbdev=N`, `nvidia-smi` 620 controleren.

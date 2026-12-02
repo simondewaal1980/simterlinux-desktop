@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# enable-nvidia-modeset.sh — zet ONLY nvidia_drm.modeset=1 in GRUB.
+# enable-nvidia-modeset.sh — zet nvidia_drm.modeset=1 en fbdev=0 in GRUB.
 #
-# Waarom niet nvidia_drm.fbdev=1?
-#   In driver 550 is de fbdev-console EXPERIMENTEEL. Op kernel 7.3.6 crasht
-#   de kernel zodra fbcon naar nvidia-drmdrmfb overschakelt
-#   (NULL-deref in drm_gem_lock via drm_fbdev_ttm_helper_fb_dirty), waardoor
-#   het scherm zwart blijft. Zie docs/nvidia-status.md.
+# Waarom modeset=1?
+#   Hyprland/Wayland heeft KMS nodig. Zonder modeset=1 start de compositor niet
+#   op de NVIDIA-kaart.
+#
+# Waarom fbdev=0?
+#   In de oude 550-driver crashte de kernel zodra fbcon naar nvidia-drmdrmfb
+#   overschakelde (NULL-deref in drm_gem_lock via
+#   drm_fbdev_ttm_helper_fb_dirty), waardoor het scherm zwart bleef. Zie
+#   docs/nvidia-status.md. In de 620-driver staat fbdev standaard aan; Hyprland
+#   heeft die framebuffer-console niet nodig, dus zetten we hem expliciet uit.
 #
 # Gebruik:
 #   sudo ./scripts/enable-nvidia-modeset.sh
@@ -13,8 +18,8 @@
 #
 # Het script:
 #   - maakt één back-up van /etc/default/grub per dag;
-#   - haalt nvidia_drm.* uit GRUB_CMDLINE_LINUX_DEFAULT en zet alleen
-#     nvidia_drm.modeset=1 terug;
+#   - haalt nvidia_drm.* uit GRUB_CMDLINE_LINUX_DEFAULT en zet
+#     nvidia_drm.modeset=1 nvidia_drm.fbdev=0 terug;
 #   - werkt initramfs en GRUB bij;
 #   - is idempotent.
 
@@ -61,13 +66,13 @@ read -ra tokens <<< "$current"
 new_tokens=()
 for token in "${tokens[@]}"; do
     case "$token" in
-        # Alle nvidia_drm-parameters weghalen; fbdev komt er bewust niet terug.
+        # Alle nvidia_drm-parameters weghalen; hierna zetten we ze expliciet.
         nvidia_drm.modeset=*|nvidia_drm.fbdev=*) continue ;;
         "") continue ;;
     esac
     new_tokens+=("$token")
 done
-new_tokens+=("nvidia_drm.modeset=1")
+new_tokens+=("nvidia_drm.modeset=1" "nvidia_drm.fbdev=0")
 
 new_line="GRUB_CMDLINE_LINUX_DEFAULT=\"${new_tokens[*]}\""
 
