@@ -44,7 +44,7 @@ van de sessie af:
 | Actie | Hyprland | BSPWM | LXQt/overig |
 | --- | --- | --- | --- |
 | Vergrendelen | `hyprlock` | `i3lock -c <palette-achtergrond>` | `lxqt-leave --lockscreen` |
-| Afmelden | `hyprctl dispatch exit` | `bspc quit` | `lxqt-leave --logout` |
+| Afmelden | `hyprctl dispatch 'hl.dsp.exit()'` | `bspc quit` | `lxqt-leave --logout` |
 | Herstarten | `systemctl reboot` | `systemctl reboot` | `systemctl reboot` |
 | Afsluiten | `systemctl poweroff` | `systemctl poweroff` | `systemctl poweroff` |
 

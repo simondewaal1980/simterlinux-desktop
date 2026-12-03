@@ -406,7 +406,10 @@ gebruikt `~/.cache/simterlinux/weather.json` en probeert het later opnieuw.
 
 **Powermenu doet niets.** Lock/reboot/shutdown vragen de juiste
 polkit/logind-rechten. In testmodus (`SIMTER_TEST=1`) weigert het menu alles;
-met `SIMTER_POWER_DRYRUN=1` worden alleen de commando's gelogd.
+met `SIMTER_POWER_DRYRUN=1` worden alleen de commando's gelogd. Onder
+Hyprland 0.55+ met de Lua-config moet het afmeldcommando de Lua-vorm gebruiken
+(`hyprctl dispatch 'hl.dsp.exit()'`); de oude vorm `hyprctl dispatch exit`
+faalt daar met een Lua-fout.
 
 **Picom flikkert of is traag.** De config gebruikt `glx` en `dual_kawase`.
 Probeer `backend = "xrender"` of start picom tijdelijk niet; BSPWM en de balk

@@ -331,34 +331,43 @@ def live_hyprland(values: dict) -> str:
     if not monitors:
         return "Hyprland: niet actief"
 
+    # Hyprland 0.55+ leest de Lua-config. De oude `hyprctl keyword`-vorm
+    # antwoordt daar met "unknown request" (exitcode 0) en past niets toe.
+    # Daarom gaan de live-wijzigingen via `hyprctl eval` en hl.config/hl.monitor.
+    accent = hypr_colour(values["accent"], "ee")
+    accent_muted = hypr_colour(values["accent_muted"], "aa")
+    inactive = hypr_colour(values["inactive_border"], "aa")
+    general = (
+        "hl.config({ general = { "
+        f"gaps_in = {values['gaps_in']}, "
+        f"gaps_out = {values['gaps_out']}, "
+        f"border_size = {values['border_width']}, "
+        "col = { "
+        f'active_border = {{ colors = {{ "{accent}", "{accent_muted}" }}, angle = 45 }}, '
+        f'inactive_border = "{inactive}" '
+        "} } })"
+    )
+    decoration = (
+        f"hl.config({{ decoration = {{ rounding = {values['rounding']} }} }})"
+    )
+
     commands = [
-        ["hyprctl", "keyword", "general:gaps_in", str(values["gaps_in"])],
-        ["hyprctl", "keyword", "general:gaps_out", str(values["gaps_out"])],
-        ["hyprctl", "keyword", "general:border_size", str(values["border_width"])],
-        [
-            "hyprctl",
-            "keyword",
-            "general:col.active_border",
-            f"{hypr_colour(values['accent'], 'ee')} "
-            f"{hypr_colour(values['accent_muted'], 'aa')} 45deg",
-        ],
-        [
-            "hyprctl",
-            "keyword",
-            "general:col.inactive_border",
-            hypr_colour(values["inactive_border"], "aa"),
-        ],
-        ["hyprctl", "keyword", "decoration:rounding", str(values["rounding"])],
+        ["hyprctl", "eval", general],
+        ["hyprctl", "eval", decoration],
     ]
 
     monitor_note = ""
     output = values["monitor_output"]
     if output and output in monitors:
-        rule = (
-            f"{output},{values['monitor_mode']},"
-            f"{values['monitor_position']},{values['monitor_scale']:.2f}"
+        monitor = (
+            "hl.monitor({ "
+            f"output = {lua_string(output)}, "
+            f"mode = {lua_string(values['monitor_mode'])}, "
+            f"position = {lua_string(values['monitor_position'])}, "
+            f"scale = {values['monitor_scale']:.2f} "
+            "})"
         )
-        commands.append(["hyprctl", "keyword", "monitor", rule])
+        commands.append(["hyprctl", "eval", monitor])
         monitor_note = " + monitor"
     elif output:
         monitor_note = " · monitor niet aangesloten"
@@ -366,9 +375,10 @@ def live_hyprland(values: dict) -> str:
     failures = 0
     for command in commands:
         result = run(command)
-        if result.returncode != 0:
+        detail = (result.stdout + result.stderr).strip()
+        if result.returncode != 0 or "unknown request" in detail.lower():
             failures += 1
-            log("hyprctl mislukt: " + " ".join(command) + " · " + result.stderr.strip())
+            log("hyprctl mislukt: " + " ".join(command) + " · " + detail)
     if failures:
         return (
             f"Hyprland: live {len(commands) - failures}/{len(commands)} "

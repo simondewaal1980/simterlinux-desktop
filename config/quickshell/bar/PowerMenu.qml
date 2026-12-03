@@ -80,7 +80,7 @@ Item {
             return ["systemctl", "suspend"];
         case "logout":
             if (root.hyprland)
-                return ["hyprctl", "dispatch", "exit"];
+                return ["hyprctl", "dispatch", "hl.dsp.exit()"];
             if (root.bspwm)
                 return ["bspc", "quit"];
             return ["lxqt-leave", "--logout"];

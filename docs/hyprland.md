@@ -67,7 +67,7 @@ hl.monitor({
 Staat de connector leeg in de widget, dan bevat `monitor.lua` alleen een
 commentaarregel en blijft de catch-all actief. Een vaste regel wordt bij de
 volgende login toegepast; de overige uiterlijke instellingen past het
-script live toe met `hyprctl keyword`.
+script live toe met `hyprctl eval` en `hl.config`/`hl.monitor`.
 
 ## Runtime-afhankelijkheid
 
@@ -215,6 +215,12 @@ herlaadt het script Hyprland met `hyprctl reload`.
 Uitloggen, herstarten en afsluiten verlopen via het powermenu in de balk of
 `simter-rofi power`, met bevestiging. Er is bewust geen directe sneltoets
 voor destructieve acties.
+
+Omdat de config in Lua draait, gebruikt de Hyprland-IPC de Lua-vorm van de
+dispatchers. `hyprctl dispatch exit` wordt dan als Lua gelezen en faalt;
+gebruik `hyprctl dispatch 'hl.dsp.exit()'`. Werkbladen schakel je op dezelfde
+manier met `hl.dsp.focus({ workspace = 2 })`. De balk, `simter-rofi` en
+`hypridle` gebruiken deze vorm.
 
 De Rofi-menu's lezen hetzelfde `palette.json` als de balk en pakken onder
 Wayland automatisch de juiste monitor-DPI. Zie [`rofi.md`](rofi.md).

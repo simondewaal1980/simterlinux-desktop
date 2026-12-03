@@ -1,6 +1,6 @@
 # Simterlinux — voortgang
 
-Laatst bijgewerkt: 2026-12-02
+Laatst bijgewerkt: 2026-12-03
 Status: **stap 0 t/m 11 klaar; stap 12 in uitvoering; stap 13 en 14 klaar;
 sneltoetseneditor toegevoegd**.
 Stap 2 t/m 7 zijn op
@@ -27,8 +27,16 @@ opgelost: (1) `Xft.dpi: 144` schaalde Qt dubbel bovenop `QT_SCALE_FACTOR`,
 de balk over vensters viel, en (3) `presel_*_border_color`/`urgent_border_color`
 bestaan niet in BSPWM 0.9.12. Hyprland start volgens de journal en
 `Hyprland --verify-config` is `config ok`; de visuele eindcontrole in een
-echte Hyprland-login staat nog open. `hyprland-guiutils` is inmiddels
-geïnstalleerd.
+echte Hyprland-login is op 2026-12-03 begonnen. `hyprland-guiutils` is
+inmiddels geïnstalleerd.
+
+Bij de eerste echte Hyprland-login (2026-12-03) bleek dat Hyprland 0.57.2 de
+Lua-config leest en oude hyprctl-commando's als Lua uitvoert. Daardoor deed
+afmelden niets: `hyprctl dispatch exit` gaf een Lua-fout. Het powermenu,
+`simter-rofi power` en de werkbladklikken in de balk gebruiken nu de
+Lua-dispatchers (`hl.dsp.exit()`, `hl.dsp.focus(...)`); de live WM-instellingen
+gaan via `hyprctl eval` in plaats van het niet meer ondersteunde
+`hyprctl keyword`.
 
 De NVIDIA-driver is op 2026-12-02 bijgewerkt naar 620.70.10; GRUB staat op
 `nvidia_drm.modeset=1 nvidia_drm.fbdev=0`. De reboot-verificatie is geslaagd:
@@ -688,10 +696,10 @@ instellingentabs.
 - [x] De widget start het script gedebounced na iedere `settings.json`-
   wijziging en na een nieuw paletteaccent. Zo lopen de WM-kleuren mee met de
   wallpaper.
-- [x] Live toepassen: `hyprctl keyword` voor gaps, randen, kleuren, rounding
-  en — als de connector aangesloten is — de monitorregel; `bspc config` voor
-  gaps, randen, kleuren en paddings. Zonder actieve WM worden de bestanden
-  alleen voor de volgende login bewaard.
+- [x] Live toepassen: `hyprctl eval` met `hl.config` voor gaps, randen,
+  kleuren en rounding, en — als de connector aangesloten is — de monitorregel
+  via `hl.monitor`; `bspc config` voor gaps, randen, kleuren en paddings.
+  Zonder actieve WM worden de bestanden alleen voor de volgende login bewaard.
 - [x] `simterlinux-session` leest `SIMTER_SCALING` uit `theme.sh` en zet
   `QT_SCALE_FACTOR`, `GDK_SCALE` en `GDK_DPI_SCALE`; de tab **Systeem**
   bewerkt die schaal en de verversingsintervallen van weer en updates.
@@ -1172,3 +1180,19 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   bestand `config ok`, `bash -n install.sh uninstall.sh` en
   `install.sh --dry-run` slagen, en een tijdelijke `--save`/
   `--clean-lxqt`-roundtrip herstelt de LXQt-config byte-for-byte.
+- 2026-12-03: afmelden onder Hyprland gerepareerd. Hyprland 0.57.2 leest de
+  Lua-config, waardoor `hyprctl dispatch exit` als Lua wordt geëvalueerd en
+  met een syntaxfout stopt. `bar/PowerMenu.qml` en `scripts/simter-rofi`
+  gebruiken nu `hyprctl dispatch 'hl.dsp.exit()'`. Dezelfde fout trof de
+  werkbladklikken in de balk: `Hyprland.dispatch("workspace N")` is vervangen
+  door `Hyprland.dispatch("hl.dsp.focus({ workspace = N })")`. Ook
+  `scripts/simter-wm-settings` past uiterlijk en monitor nu live toe met
+  `hyprctl eval` en `hl.config`/`hl.monitor`; de oude `hyprctl keyword`-vorm
+  antwoordt onder de Lua-config met `unknown request` (exitcode 0) en deed
+  niets. Getest: `SIMTER_POWER_DRYRUN=1 scripts/simter-rofi _power logout`
+  logt de nieuwe regel, een tijdelijke Quickshell-config schakelde via
+  `HyprlandBackend.activate()` naar werkblad 2 en daarna terug, het powermenu
+  logde in testmodus `hyprctl dispatch hl.dsp.exit()`, en `live_hyprland` zette
+  gaps 7/14, rand 3 en rounding 12 live om daarna de oorspronkelijke waarden
+  te herstellen. `hyprctl configerrors` is leeg en `Hyprland --verify-config`
+  geeft `config ok`.

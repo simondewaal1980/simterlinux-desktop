@@ -308,7 +308,7 @@ geladen, bepaalt `shell.qml` op basis van de sessie:
   `bspc desktop -f <naam>`.
 - **Hyprland** (`HyprlandBackend.qml`): `Quickshell.Hyprland.workspaces` en
   `Hyprland.focusedWorkspace`. Werkbladen 1…10; schakelen met
-  `Hyprland.dispatch("workspace " + index)`.
+  `Hyprland.dispatch("hl.dsp.focus({ workspace = " + (index + 1) + " })")`.
 - **Testmodus / LXQt**: een statische backend met tien lege werkbladen, zodat
   de balk niet crasht als er geen WM-backend is.
 

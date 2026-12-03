@@ -444,7 +444,7 @@ perform_power() {
             ;;
         logout)
             case "$kind" in
-                hyprland) command=(hyprctl dispatch exit) ;;
+                hyprland) command=(hyprctl dispatch 'hl.dsp.exit()') ;;
                 bspwm) command=(bspc quit) ;;
                 *)
                     if command -v lxqt-leave >/dev/null 2>&1; then

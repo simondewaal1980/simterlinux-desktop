@@ -43,7 +43,7 @@ WorkspaceBackend {
 
     function activate(index) {
         root.active = index;
-        Hyprland.dispatch("workspace " + (index + 1));
+        Hyprland.dispatch("hl.dsp.focus({ workspace = " + (index + 1) + " })");
     }
 
     Connections {
