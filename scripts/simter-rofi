@@ -1,0 +1,694 @@
+#!/usr/bin/env bash
+# simter-rofi — Rofi-menusysteem voor LXQt, BSPWM en Hyprland.
+#
+# Het uiterlijk komt uit ~/.config/rofi/generated/simter.rasi. Dat bestand
+# schrijft simter-theme uit hetzelfde palette.json als de Quickshell-balk,
+# GTK en Qt. Deze wrapper zorgt dat het thema actueel is voordat Rofi opent.
+#
+# Gebruik:
+#   simter-rofi                 # hoofdmenu (categorieën)
+#   simter-rofi apps            # applicatielauncher (drun)
+#   simter-rofi windows         # vensterwisselaar
+#   simter-rofi run             # commando uitvoeren
+#   simter-rofi ssh             # SSH-hosts
+#   simter-rofi combi           # apps, vensters en commando's in één lijst
+#   simter-rofi power           # vergrendelen, slaapstand, afmelden, …
+#   simter-rofi system          # instellingen, thema en systeeminfo
+#   simter-rofi screenshot      # schermafdruk naar klembord of bestand
+#   simter-rofi clipboard       # cliphist-geschiedenis (Wayland)
+#   simter-rofi dmenu [opties]  # stdin als Rofi-dmenu
+#   simter-rofi help
+#
+# Omgevingsvariabelen:
+#   SIMTER_ROFI_CONFIG    andere Rofi-configmap of config.rasi
+#   SIMTER_ROFI_DPI       DPI voor Rofi; "auto" laat de wrapper rekenen
+#   SIMTER_THEME_SCRIPT   pad naar simter-theme
+#   SIMTER_TEST=1         blokkeert energie-acties (tenzij SIMTER_ALLOW_POWER=1)
+#   SIMTER_ALLOW_POWER=1  staat energie-acties in testmodus toe
+#   SIMTER_POWER_DRYRUN=1 logt energie-acties zonder ze uit te voeren
+#
+# De menu's gebruiken de script-modus van Rofi. Een selectie start nieuwe
+# Rofi-instanties pas nadat de huidige sluit; zo blijven toetsenbord en
+# focus in elke sessie voorspelbaar.
+
+set -euo pipefail
+
+SELF="$(readlink -f -- "${BASH_SOURCE[0]}")"
+PROJECT_ROOT="$(cd -- "$(dirname -- "$SELF")/.." && pwd)"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/simterlinux"
+LOG="$STATE_DIR/rofi.log"
+FALLBACK_MUTED="#8fa3ad"
+
+log() {
+    mkdir -p "$STATE_DIR" 2>/dev/null || true
+    printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG" 2>/dev/null || true
+}
+
+notify() {
+    local title="$1"
+    shift
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -a Simterlinux "$title" "$*" >/dev/null 2>&1 || true
+    elif command -v dunstify >/dev/null 2>&1 && [[ -n "${DISPLAY:-}" ]]; then
+        dunstify -a Simterlinux "$title" "$*" >/dev/null 2>&1 || true
+    fi
+}
+
+config_file() {
+    local candidate
+    if [[ -n "${SIMTER_ROFI_CONFIG:-}" ]]; then
+        candidate="${SIMTER_ROFI_CONFIG}"
+        if [[ -d "$candidate" ]]; then
+            candidate="$candidate/config.rasi"
+        fi
+        if [[ -r "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    fi
+    for candidate in \
+        "$CONFIG_HOME/rofi/config.rasi" \
+        "$PROJECT_ROOT/config/rofi/config.rasi"; do
+        if [[ -r "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 0
+}
+
+theme_script() {
+    local candidate
+    for candidate in \
+        "${SIMTER_THEME_SCRIPT:-}" \
+        "$HOME/.local/bin/simter-theme" \
+        "$PROJECT_ROOT/scripts/simter-theme" \
+        "$CONFIG_HOME/simterlinux/scripts/simter-theme"; do
+        if [[ -n "$candidate" && -x "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 0
+}
+
+theme_file() {
+    local config
+    config="$(config_file)"
+    [[ -n "$config" ]] || return 0
+    printf '%s/generated/simter.rasi\n' "$(dirname -- "$config")"
+}
+
+ensure_theme() {
+    local rasi palette script need=0
+    rasi="$(theme_file)"
+    palette="$CONFIG_HOME/simterlinux/palette.json"
+    script="$(theme_script)"
+    [[ -n "$rasi" ]] || return 0
+
+    # Genereer opnieuw als het thema ontbreekt of ouder is dan het palet of
+    # dan simter-theme zelf (bijvoorbeeld na een update van de generator).
+    [[ -s "$rasi" ]] || need=1
+    if [[ -n "$script" && "$rasi" -ot "$script" ]]; then
+        need=1
+    fi
+    if [[ -e "$palette" && "$rasi" -ot "$palette" ]]; then
+        need=1
+    fi
+    (( need )) || return 0
+
+    [[ -n "$script" ]] || return 0
+    if "$script" --quiet >/dev/null 2>&1; then
+        # simter-theme slaat een inhoudelijk ongewijzigd bestand over. Markeer
+        # het dan als actueel, anders zou elke Rofi-start opnieuw genereren.
+        [[ -f "$rasi" ]] && touch -- "$rasi"
+    else
+        log "thema genereren mislukt met $script"
+    fi
+}
+
+simter_scale() {
+    local scale="${SIMTER_SCALING:-}"
+    local file
+
+    if [[ -z "$scale" ]]; then
+        for file in \
+            "$CONFIG_HOME/bspwm/generated/theme.sh" \
+            "$PROJECT_ROOT/config/bspwm/generated/theme.sh"; do
+            if [[ -r "$file" ]]; then
+                scale="$(sed -n 's/^SIMTER_SCALING=//p' "$file" | head -n 1 \
+                    | tr -d "'\"")"
+                [[ -n "$scale" ]] && break
+            fi
+        done
+    fi
+    [[ -n "$scale" ]] || scale="1.5"
+    printf '%s\n' "$scale"
+}
+
+# ROFI_ARGS wordt door rofi_args() gevuld. Op X11 schaalt Rofi niet zelf
+# mee met QT_SCALE_FACTOR; daar geven we dezelfde 96-dpi-basis mee als de
+# rest van de desktop. Op Wayland laat de wrapper de automatische detectie
+# intact, tenzij SIMTER_ROFI_DPI expliciet is gezet.
+ROFI_ARGS=()
+rofi_args() {
+    local config dpi scale
+    config="$(config_file)"
+    ROFI_ARGS=()
+    [[ -n "$config" ]] && ROFI_ARGS=(-config "$config")
+
+    dpi="${SIMTER_ROFI_DPI:-auto}"
+    if [[ "$dpi" == "auto" ]]; then
+        if [[ "${XDG_SESSION_TYPE:-}" == "x11" \
+                || ( -n "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ) ]]; then
+            scale="$(simter_scale)"
+            dpi="$(LC_ALL=C awk -v scale="$scale" \
+                'BEGIN { printf "%d", int(96 * scale + 0.5) }')"
+        else
+            dpi=""
+        fi
+    fi
+    if [[ "$dpi" =~ ^[0-9]+$ ]] && (( dpi > 1 )); then
+        ROFI_ARGS+=(-dpi "$dpi")
+    fi
+}
+
+# Start een commando los van de huidige Rofi-instantie. De korte vertraging
+# voorkomt dat de nieuwe Rofi om het toetsenbord vecht met de sluitende.
+launch_after() {
+    local delay="${SIMTER_ROFI_DELAY:-0.15}"
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -f sh -c 'sleep "$1"; shift; exec "$@"' sh "$delay" "$@" \
+            >/dev/null 2>&1 </dev/null || true
+    else
+        ( sleep "$delay"; "$@" ) >/dev/null 2>&1 </dev/null &
+    fi
+}
+
+show_mode() {
+    local mode="$1" placeholder="$2"
+    shift 2
+    ensure_theme
+    rofi_args
+    local -a command=(rofi "${ROFI_ARGS[@]}" -show "$mode")
+    if [[ -n "$placeholder" ]]; then
+        command+=(-theme-str "entry { placeholder: \"$placeholder\"; }")
+    fi
+    if (( $# )); then
+        command+=("$@")
+    fi
+    exec "${command[@]}"
+}
+
+run_menu() {
+    ensure_theme
+    rofi_args
+    exec rofi "${ROFI_ARGS[@]}" -show simter \
+        -modi "simter:$SELF _mode" \
+        -theme-str 'listview { scrollbar: false; }'
+}
+
+# ------------------------------------------------------------ script-modus
+
+palette_value() {
+    local key="$1" fallback="$2" file value
+    file="$CONFIG_HOME/simterlinux/palette.json"
+    if [[ -r "$file" ]]; then
+        value="$(sed -n \
+            's/.*"'"$key"'"[[:space:]]*:[[:space:]]*"\(#[0-9a-fA-F]\{6\}\)".*/\1/p' \
+            "$file" 2>/dev/null | head -n 1)"
+    fi
+    printf '%s\n' "${value:-$fallback}"
+}
+
+mode_header() {
+    local prompt="$1"
+    shift || true
+    printf '\0no-custom\x1ftrue\n'
+    printf '\0markup-rows\x1ftrue\n'
+    printf '\0prompt\x1f%s\n' "$prompt"
+    if (( $# )); then
+        printf '\0message\x1f%s\n' "$*"
+    fi
+}
+
+# row_item <zoektekst> <label> <beschrijving> <icoon> <info>
+row_item() {
+    local search="$1" label="$2" description="$3" icon="$4" info="$5"
+    local muted display
+    muted="$(palette_value textMuted "$FALLBACK_MUTED")"
+    display="$label"
+    if [[ -n "$description" ]]; then
+        display="$label  <span size='small' foreground='$muted'>$description</span>"
+        search="$search $description"
+    fi
+    printf '%s\0icon\x1f%s\x1finfo\x1f%s\x1fdisplay\x1f%s\n' \
+        "$search" "$icon" "$info" "$display"
+}
+
+menu_main() {
+    mode_header "Simter"
+    row_item "Applicaties" "Applicaties" "start een programma" \
+        "applications-other" "run:apps"
+    row_item "Vensters" "Vensters" "wissel van venster" \
+        "preferences-system-windows" "run:windows"
+    row_item "Opdracht" "Opdracht" "voer een commando uit" \
+        "utilities-terminal" "run:run"
+    row_item "Systeem" "Systeem" "thema, instellingen en info" \
+        "preferences-system" "nav:system"
+    row_item "Schermafdruk" "Schermafdruk" "klembord of bestand" \
+        "camera-photo" "nav:screenshot"
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v cliphist >/dev/null 2>&1; then
+        row_item "Klembord" "Klembord" "kies uit de geschiedenis" \
+            "edit-paste" "run:clipboard"
+    fi
+    row_item "Energie" "Energie" "vergrendelen, afmelden, herstarten" \
+        "system-shutdown" "nav:power"
+}
+
+menu_system() {
+    mode_header "Systeem"
+    row_item "Instellingen" "Instellingen" "open de Simterlinux-balk" \
+        "preferences-system" "run:settings"
+    row_item "Thema herladen" "Thema herladen" "GTK, Qt en Rofi bijwerken" \
+        "preferences-desktop-theme" "run:theme"
+    row_item "Systeeminfo" "Systeeminfo" "fastfetch in kitty" \
+        "utilities-system-monitor" "run:sysinfo"
+    row_item "Terug" "Terug" "" "go-previous" "nav:main"
+}
+
+menu_screenshot() {
+    mode_header "Schermafdruk"
+    row_item "Volledig scherm" "Volledig scherm" "naar het klembord" \
+        "camera-photo" "run:shot-full"
+    row_item "Selectie" "Selectie" "kies een gebied" \
+        "edit-select" "run:shot-area"
+    row_item "Naar bestand" "Naar bestand" "bewaar als PNG" \
+        "document-save" "run:shot-file"
+    row_item "Terug" "Terug" "" "go-previous" "nav:main"
+}
+
+menu_power() {
+    mode_header "Energie" "Acties gelden direct voor deze sessie."
+    row_item "Vergrendelen" "Vergrendelen" "" \
+        "system-lock-screen" "run:lock"
+    row_item "Slaapstand" "Slaapstand" "" \
+        "system-suspend" "run:suspend"
+    row_item "Afmelden" "Afmelden" "" \
+        "system-log-out" "ask:logout"
+    row_item "Herstarten" "Herstarten" "" \
+        "system-reboot" "ask:reboot"
+    row_item "Afsluiten" "Afsluiten" "" \
+        "system-shutdown" "ask:shutdown"
+    row_item "Terug" "Terug" "" "go-previous" "nav:main"
+}
+
+menu_confirm() {
+    local action="$1" label icon
+    case "$action" in
+        logout) label="afmelden"; icon="system-log-out" ;;
+        reboot) label="herstarten"; icon="system-reboot" ;;
+        shutdown) label="afsluiten"; icon="system-shutdown" ;;
+        *) return 0 ;;
+    esac
+    mode_header "Bevestigen" "Deze actie geldt direct voor de huidige sessie."
+    row_item "Ja $label" "Ja, $label" "" "$icon" "do:$action"
+    row_item "Nee terug" "Nee, terug" "" "go-previous" "nav:power"
+}
+
+mode_selection() {
+    local info="${ROFI_INFO:-}"
+    case "$info" in
+        run:apps) launch_after "$SELF" apps ;;
+        run:windows) launch_after "$SELF" windows ;;
+        run:run) launch_after "$SELF" run ;;
+        run:clipboard) launch_after "$SELF" clipboard ;;
+        run:settings) launch_after "$SELF" _settings ;;
+        run:theme) launch_after "$SELF" _reload-theme ;;
+        run:sysinfo) launch_after "$SELF" _sysinfo ;;
+        run:shot-full) launch_after "$SELF" _screenshot full ;;
+        run:shot-area) launch_after "$SELF" _screenshot area ;;
+        run:shot-file) launch_after "$SELF" _screenshot file ;;
+        run:lock) launch_after "$SELF" _power lock ;;
+        run:suspend) launch_after "$SELF" _power suspend ;;
+        ask:logout) menu_confirm logout ;;
+        ask:reboot) menu_confirm reboot ;;
+        ask:shutdown) menu_confirm shutdown ;;
+        do:logout) launch_after "$SELF" _power logout ;;
+        do:reboot) launch_after "$SELF" _power reboot ;;
+        do:shutdown) launch_after "$SELF" _power shutdown ;;
+        nav:main) menu_main ;;
+        nav:system) menu_system ;;
+        nav:screenshot) menu_screenshot ;;
+        nav:power) menu_power ;;
+        *) menu_main ;;
+    esac
+}
+
+mode_script() {
+    if [[ "${ROFI_RETV:-0}" == "0" ]]; then
+        case "${SIMTER_ROFI_START:-main}" in
+            power) menu_power ;;
+            system) menu_system ;;
+            screenshot) menu_screenshot ;;
+            *) menu_main ;;
+        esac
+        return 0
+    fi
+    mode_selection
+}
+
+# ---------------------------------------------------------------- acties
+
+toggle_settings() {
+    if ! command -v quickshell >/dev/null 2>&1; then
+        notify "Simterlinux" "Quickshell is niet gevonden."
+        log "instellingen: quickshell ontbreekt"
+        return 0
+    fi
+    if quickshell ipc -c simter-bar call simter toggleSettings >/dev/null 2>&1; then
+        log "instellingen: balk-popup geopend"
+    else
+        notify "Simterlinux" "De balk is niet actief in deze sessie."
+        log "instellingen: geen simter-bar IPC"
+    fi
+}
+
+reload_theme() {
+    local script
+    script="$(theme_script)"
+    if [[ -z "$script" ]]; then
+        notify "Simterlinux" "simter-theme is niet gevonden."
+        return 0
+    fi
+    if "$script" --quiet >/dev/null 2>&1; then
+        notify "Simterlinux" "Thema bijgewerkt voor GTK, Qt en Rofi."
+        log "thema herladen"
+    else
+        notify "Simterlinux" "Het thema kon niet worden bijgewerkt."
+        log "thema herladen mislukt"
+    fi
+}
+
+open_sysinfo() {
+    if ! command -v kitty >/dev/null 2>&1; then
+        notify "Simterlinux" "kitty is niet gevonden."
+        return 0
+    fi
+    launch_after kitty --title "Simterlinux — Systeeminfo" sh -c \
+        'fastfetch 2>/dev/null || { uname -a; printf "\n"; cat /etc/os-release; }; printf "\nDruk op Enter om te sluiten…"; read -r _'
+}
+
+session_kind() {
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] \
+            || [[ "${XDG_CURRENT_DESKTOP:-}" == *[Hh]yprland* ]]; then
+        printf 'hyprland\n'
+    elif [[ -n "${BSPWM_SOCKET:-}" ]] \
+            || [[ "${XDG_CURRENT_DESKTOP:-}" == *[Bb]spwm* ]]; then
+        printf 'bspwm\n'
+    else
+        printf 'other\n'
+    fi
+}
+
+perform_power() {
+    local action="$1" kind background
+    local -a command=()
+
+    kind="$(session_kind)"
+    background="$(palette_value background "#08141a")"
+
+    case "$action" in
+        lock)
+            case "$kind" in
+                hyprland) command=(hyprlock) ;;
+                bspwm)
+                    if command -v i3lock >/dev/null 2>&1; then
+                        command=(i3lock -n -c "${background#\#}")
+                    else
+                        command=(xset s activate)
+                    fi
+                    ;;
+                *)
+                    if command -v lxqt-leave >/dev/null 2>&1; then
+                        command=(lxqt-leave --lockscreen)
+                    else
+                        command=(loginctl lock-session)
+                    fi
+                    ;;
+            esac
+            ;;
+        suspend)
+            command=(systemctl suspend)
+            ;;
+        logout)
+            case "$kind" in
+                hyprland) command=(hyprctl dispatch exit) ;;
+                bspwm) command=(bspc quit) ;;
+                *)
+                    if command -v lxqt-leave >/dev/null 2>&1; then
+                        command=(lxqt-leave --logout)
+                    else
+                        command=(loginctl terminate-user "$USER")
+                    fi
+                    ;;
+            esac
+            ;;
+        reboot) command=(systemctl reboot) ;;
+        shutdown) command=(systemctl poweroff) ;;
+        *) return 0 ;;
+    esac
+
+    if (( ${#command[@]} == 0 )); then
+        log "energie: onbekende actie $action"
+        return 0
+    fi
+
+    if [[ "${SIMTER_TEST:-0}" == "1" && "${SIMTER_ALLOW_POWER:-0}" != "1" ]]; then
+        notify "Testmodus" "Energie-actie '$action' is geblokkeerd."
+        log "energie (testmodus): $action · ${command[*]}"
+        return 0
+    fi
+    if [[ "${SIMTER_POWER_DRYRUN:-0}" == "1" ]]; then
+        notify "Proefmodus" "Energie-actie '$action' is niet uitgevoerd."
+        log "energie (proefmodus): $action · ${command[*]}"
+        return 0
+    fi
+    if ! command -v "${command[0]}" >/dev/null 2>&1; then
+        notify "Simterlinux" "Benodigd programma ontbreekt: ${command[0]}"
+        log "energie: ${command[0]} ontbreekt"
+        return 0
+    fi
+
+    log "energie: $action · ${command[*]}"
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -f "${command[@]}" >/dev/null 2>&1 </dev/null || true
+    else
+        "${command[@]}" >/dev/null 2>&1 </dev/null &
+    fi
+}
+
+screenshot_dir() {
+    local pictures=""
+    if command -v xdg-user-dir >/dev/null 2>&1; then
+        pictures="$(xdg-user-dir PICTURES 2>/dev/null || true)"
+    fi
+    if [[ -z "$pictures" || "$pictures" == "$HOME" ]]; then
+        pictures="$HOME/Pictures"
+    fi
+    printf '%s/Screenshots\n' "$pictures"
+}
+
+screenshot_file() {
+    local directory file
+    directory="$(screenshot_dir)"
+    mkdir -p "$directory" 2>/dev/null || true
+    file="$directory/$(date '+%Y-%m-%d_%H-%M-%S').png"
+    printf '%s\n' "$file"
+}
+
+perform_screenshot() {
+    local method="$1" kind file
+    kind="$(session_kind)"
+
+    case "$kind" in
+        hyprland)
+            if ! command -v grim >/dev/null 2>&1; then
+                notify "Schermafdruk" "grim ontbreekt."
+                log "schermafdruk: grim ontbreekt"
+                return 0
+            fi
+            case "$method" in
+                full)
+                    if command -v wl-copy >/dev/null 2>&1 \
+                            && grim - | wl-copy; then
+                        notify "Schermafdruk" "Volledig scherm staat op het klembord."
+                    else
+                        notify "Schermafdruk" "Kopiëren naar het klembord mislukte."
+                    fi
+                    ;;
+                area)
+                    if ! command -v slurp >/dev/null 2>&1; then
+                        notify "Schermafdruk" "slurp ontbreekt."
+                        return 0
+                    fi
+                    if command -v wl-copy >/dev/null 2>&1 \
+                            && grim -g "$(slurp)" - | wl-copy; then
+                        notify "Schermafdruk" "Selectie staat op het klembord."
+                    else
+                        notify "Schermafdruk" "De selectie is niet vastgelegd."
+                    fi
+                    ;;
+                file)
+                    file="$(screenshot_file)"
+                    if grim "$file"; then
+                        notify "Schermafdruk" "Opgeslagen: $file"
+                        log "schermafdruk: $file"
+                    else
+                        notify "Schermafdruk" "Opslaan naar $file mislukte."
+                    fi
+                    ;;
+            esac
+            ;;
+        *)
+            if ! command -v maim >/dev/null 2>&1; then
+                notify "Schermafdruk" "maim ontbreekt."
+                log "schermafdruk: maim ontbreekt"
+                return 0
+            fi
+            case "$method" in
+                full)
+                    if command -v xclip >/dev/null 2>&1 \
+                            && maim | xclip -selection clipboard -t image/png; then
+                        notify "Schermafdruk" "Volledig scherm staat op het klembord."
+                    else
+                        notify "Schermafdruk" "Kopiëren naar het klembord mislukte."
+                    fi
+                    ;;
+                area)
+                    if command -v xclip >/dev/null 2>&1 \
+                            && maim -s | xclip -selection clipboard -t image/png; then
+                        notify "Schermafdruk" "Selectie staat op het klembord."
+                    else
+                        notify "Schermafdruk" "De selectie is niet vastgelegd."
+                    fi
+                    ;;
+                file)
+                    file="$(screenshot_file)"
+                    if maim "$file"; then
+                        notify "Schermafdruk" "Opgeslagen: $file"
+                        log "schermafdruk: $file"
+                    else
+                        notify "Schermafdruk" "Opslaan naar $file mislukte."
+                    fi
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+clipboard_menu() {
+    local selection
+    if ! command -v cliphist >/dev/null 2>&1; then
+        notify "Klembord" "cliphist is niet gevonden."
+        return 0
+    fi
+    if ! command -v wl-copy >/dev/null 2>&1; then
+        notify "Klembord" "wl-copy is niet gevonden."
+        return 0
+    fi
+    ensure_theme
+    rofi_args
+    selection="$(cliphist list | rofi "${ROFI_ARGS[@]}" -dmenu -i \
+        -p "Klembord" \
+        -theme-str 'entry { placeholder: "Kies een fragment…"; }' || true)"
+    if [[ -n "$selection" ]]; then
+        printf '%s\n' "$selection" | cliphist decode | wl-copy
+        notify "Klembord" "Fragment gekopieerd."
+        log "klembord: fragment gekozen"
+    fi
+}
+
+usage() {
+    sed -n '2,/^set -euo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
+}
+
+# -------------------------------------------------------------- startpunt
+
+case "${1:-menu}" in
+    ""|menu|main)
+        run_menu
+        ;;
+    apps|drun|launcher)
+        show_mode drun "Zoek een applicatie…"
+        ;;
+    windows|window)
+        show_mode window "Zoek een venster…"
+        ;;
+    run)
+        show_mode run "Typ een opdracht…"
+        ;;
+    ssh)
+        show_mode ssh "Zoek een SSH-host…"
+        ;;
+    combi)
+        ensure_theme
+        rofi_args
+        exec rofi "${ROFI_ARGS[@]}" -show combi \
+            -combi-modes "drun,window,run" \
+            -theme-str 'entry { placeholder: "Zoek een app of venster…"; }'
+        ;;
+    power)
+        SIMTER_ROFI_START=power run_menu
+        ;;
+    system)
+        SIMTER_ROFI_START=system run_menu
+        ;;
+    screenshot)
+        SIMTER_ROFI_START=screenshot run_menu
+        ;;
+    clipboard)
+        clipboard_menu
+        ;;
+    dmenu)
+        shift
+        ensure_theme
+        rofi_args
+        exec rofi "${ROFI_ARGS[@]}" -dmenu "$@"
+        ;;
+    theme|reload-theme)
+        reload_theme
+        ;;
+    settings)
+        toggle_settings
+        ;;
+    _mode)
+        mode_script
+        ;;
+    _settings)
+        toggle_settings
+        ;;
+    _reload-theme)
+        reload_theme
+        ;;
+    _sysinfo)
+        open_sysinfo
+        ;;
+    _power)
+        shift
+        perform_power "${1:-}"
+        ;;
+    _screenshot)
+        shift
+        perform_screenshot "${1:-}"
+        ;;
+    help|-h|--help)
+        usage
+        ;;
+    *)
+        printf 'Onbekende opdracht: %s\n\n' "$1" >&2
+        usage >&2
+        exit 2
+        ;;
+esac

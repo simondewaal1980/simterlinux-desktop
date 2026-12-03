@@ -5,7 +5,7 @@
 // alleen de lokale apt-lijsten simuleert: geen root, geen netwerk.
 // Standaard elke Config.updates.refreshMinutes (30) verversen.
 //
-// De popup toont de pakketlijst. "Updaten" opent qterminal met
+// De popup toont de pakketlijst. "Updaten" opent kitty met
 //   sudo apt update && sudo apt full-upgrade
 // en "Vernieuwen" leest de apt-lijsten opnieuw.
 //
@@ -101,12 +101,13 @@ Item {
     }
 
     function openUpdater() {
-        // qterminal splitst -e in argumenten; de hele shellregel moet daarom
-        // als één argument met een expliciete bash -c mee.
+        // Kitty voert het programma na de opties direct uit; bash -c houdt
+        // de update-opdracht en de afsluitprompt bij elkaar.
         Quickshell.execDetached([
-            "qterminal", "-e",
-            "bash -c 'sudo apt update && sudo apt full-upgrade; echo; "
-                + "read -r -p \"Druk op Enter om te sluiten…\"'"
+            "kitty", "--title", "Simter Linux — updates",
+            "bash", "-c",
+            "sudo apt update && sudo apt full-upgrade; echo; "
+                + "read -r -p \"Druk op Enter om te sluiten…\""
         ]);
         popup.close();
     }

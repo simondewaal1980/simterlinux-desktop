@@ -1,7 +1,9 @@
 # Simterlinux — voortgang
 
 Laatst bijgewerkt: 2026-12-02
-Status: **stap 0 t/m 11 klaar; stap 12 in uitvoering**. Stap 2 t/m 7 zijn op
+Status: **stap 0 t/m 11 klaar; stap 12 in uitvoering; stap 13 en 14 klaar;
+sneltoetseneditor toegevoegd**.
+Stap 2 t/m 7 zijn op
 X11 in testmodus getest: de balk verschijnt, de klok loopt, de SNI-tray toont
 de beschikbare iconen, de gedeelde Bluetooth-popup werkt, het weer voor
 Eindhoven komt binnen, de updateteller leest de apt-lijsten, het volume volgt
@@ -88,6 +90,8 @@ stap 12 afronden.
 | 10 | **klaar** | Instellingen voor BSPWM en Hyprland |
 | 11 | **klaar** | Installer, sessiekeuze en LXQt-behoud |
 | 12 | **in uitvoering** | Eindtest en documentatie |
+| 13 | **klaar** | Donker GTK- en Qt-thema uit het balkpalet |
+| 14 | **klaar** | Rofi-menusysteem in alle drie de desktops |
 
 ## Stap 0 — checklist
 
@@ -788,6 +792,46 @@ Logs en bewijs: `~/.local/state/simterlinux/stap-12-lxqt-bar2.log`,
 `~/.local/state/simterlinux/wm-settings.log` en de tijdelijke screenshots
 `/tmp/opencode/stap12-bspwm-*.png` (Xephyr).
 
+### Stap 13 — Donker GTK- en Qt-thema — **klaar**
+**Resultaat:** één donker palet voor de balk, GTK3/GTK4 en Qt.
+
+- `scripts/simter-theme` leest `palette.json` en schrijft
+  `~/.config/gtk-{3,4}.0/generated/simterlinux.css`. De statische
+  `gtk.css` importeert dat bestand; `settings.ini` kiest Adwaita-dark en
+  Papirus-Dark.
+- De CSS definieert de klassieke GTK-kleurnamen én de libadwaita-namen,
+  plus regels voor vensters, titelbalken, knoppen, invoervelden, lijsten,
+  menu's, tabbladen, schuifbalken, schakelaars, selectievakjes,
+  voortgangsbalken, tooltips, kalenders en zijbalken.
+- Qt gebruikt `QT_QPA_PLATFORMTHEME=gtk3` en `QT_STYLE_OVERRIDE=Fusion` in
+  BSPWM en Hyprland. Daardoor werkt dezelfde brug voor Qt5 én Qt6; de
+  plugin leest dezelfde GTK-kleuren.
+- `Palette.qml` start de generator na het schrijven van `palette.json`,
+  met één uitgestelde run als er al een run bezig is. De installer
+  installeert de GTK-mappen en het script en genereert de CSS meteen.
+- `install.sh`, `uninstall.sh`, `packages.txt`, README, architectuur,
+  installatiedocumentatie en [`docs/theming.md`](docs/theming.md) zijn
+  bijgewerkt.
+
+**Getest op 2026-12-02:**
+
+- [x] `python3 -m py_compile`, `--paths`, `--dry-run`, echte run,
+  idempotente tweede run (`Ongewijzigd`) en fallback zonder palette.json.
+- [x] GTK3-CSS laadt met `Gtk.CssProvider` zonder parsefouten; een
+  widgetproef met venster, titelbalk, knop, invoerveld, switch, selectie,
+  voortgang en slider toont de verwachte donkere vlakken en het accent.
+- [x] `gtk4-query-settings` laadt de GTK4-CSS zonder parsefouten; een
+  `gtk4-builder-tool render` van dezelfde bedieningselementen toont
+  hetzelfde donkere beeld.
+- [x] Qt6 (PyQt6) met `gtk3` + `Fusion`: `Window #111215`,
+  `Text #ececef`, `Highlight #5c77c1` bij het actuele palet; de widgetproef
+  toont een donker venster met lichte invoervelden en knoppen.
+- [x] QML-balk laadt met de nieuwe `Palette`-Process en schrijft bij een
+  paletwissel de generated CSS; `simter-theme` verschijnt in
+  `~/.local/state/simterlinux/theme.log`.
+- [x] `install.sh --dry-run` toont de GTK-links en `simter-theme`; `bash -n`,
+  `sh -n` en de bestaande QML-test blijven groen.
+
 ## Belangrijke risico’s
 
 - **Hyprland + NVIDIA 620:** KMS/modeset moet kloppen. Gebruik
@@ -825,6 +869,12 @@ Logs en bewijs: `~/.local/state/simterlinux/stap-12-lxqt-bar2.log`,
   pcmanfm-qt-config bewust met rust; bij een volgende LXQt-start kan het
   bureaublad zijn eigen wallpaper herstellen. Het palet in de balk volgt
   altijd de keuze in `settings.json`.
+- **GTK-thema is gebruikersbreed:** `~/.config/gtk-{3,4}.0/gtk.css` geldt
+  ook voor GTK-apps in LXQt. De LXQt-paneel- en Qt-configuratie blijven
+  ongewijzigd; Qt-apps volgen het GTK-thema alleen in de BSPWM- en
+  Hyprland-sessies via `QT_QPA_PLATFORMTHEME=gtk3`. Bij een handmatige
+  GTK-themakeuze in LXQt kan de generated CSS die kleuren alsnog donker
+  maken; verwijder dan tijdelijk de import of draai `uninstall.sh`.
 - **Updates:** de teller gebruikt de apt-lijsten; zonder recente
   `apt update` kan hij 0 tonen. Daarom is er een verversknop.
 - **Weer:** Open-Meteo kan onbereikbaar of traag zijn; de widget valt terug op
@@ -850,7 +900,9 @@ Logs en bewijs: `~/.local/state/simterlinux/stap-12-lxqt-bar2.log`,
 - Hyprland: `~/.config/hypr`
 - BSPWM: `~/.config/bspwm`
 - Picom: `~/.config/picom`
-- Logs: `~/.local/state/simterlinux/`
+- GTK3/GTK4: `~/.config/gtk-3.0`, `~/.config/gtk-4.0`
+- Gegenereerde GTK-CSS: `~/.config/gtk-{3,4}.0/generated/simterlinux.css`
+- Logs: `~/.local/state/simterlinux/` (o.a. `theme.log`)
 - Installatiemanifest: `~/.local/state/simterlinux/install/manifest.tsv`
 - Back-ups: `~/.config/simterlinux/backup-<datum>/`
 
@@ -995,3 +1047,128 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   en een gereserveerde balkzone van 75 px; de echte presentatie moet via een
   SDDM-login. De visuele Hyprland-checklist blijft het laatste open punt van
   stap 12.
+- 2026-12-02: Vibe Typer in de autostart van beide WM-sessies gezet.
+  `scripts/simter-vibetyper` zoekt de AppImage (of `SIMTER_VIBETYPER`/PATH),
+  start hem met `--autostart` en voorkomt een tweede exemplaar; `bspwmrc`
+  start de wrapper na de polkit/lock-blokken en `conf.d/autostart.lua` doet
+  hetzelfde bij `hyprland.start`. `install.sh` installeert de wrapper in
+  `~/.local/bin`. Getest met `bash -n`, `sh -n`, `--print` (vond
+  `~/Appimages/VibeTyper.AppImage`) en `Hyprland --verify-config`
+  (`config ok`).
+- 2026-12-02: wallpaperwissel onder Hyprland gerepareerd. `hyprpaper` 0.8.5
+  kent `listloaded`/`preload`/`unload` niet meer; `scripts/set-wallpaper`
+  controleert de IPC nu met `listactive` en zet de afbeelding met
+  `hyprctl hyprpaper wallpaper ",<pad>,cover"`. `conf.d/autostart.lua` past
+  na het starten van hyprpaper de keuze uit `settings.json` toe, zodat de
+  wallpaper ook na een nieuwe login behouden blijft. Daarna bleek het scherm
+  nog zwart: hyprpaper 0.8.5 kan SVG's niet laden (maat 0×0 vóór de
+  lay-out). `scripts/set-wallpaper` rendert SVG's nu één keer naar PNG in
+  `~/.cache/simterlinux/wallpapers/` via GdkPixbuf/librsvg en geeft die PNG
+  aan hyprpaper. Getest in de draaiende Hyprland-sessie: `listactive` volgt
+  elke wissel, de PNG's verschijnen echt op een leeg werkblad,
+  `wallpaper.log` logt de conversie en `Hyprland --verify-config` geeft
+  `config ok`.
+- 2026-12-02: balkiconen gelijk uitgelijnd. `config/quickshell/bar/Module.qml`
+  geeft elk balkitem nu minstens `iconSize + 2 × spacing` (34 px). Daardoor
+  staan de iconen van weer, updates, volume, netwerk en power niet meer hoger
+  dan die van tray, Bluetooth en instellingen. Getest met
+  `SIMTER_TEST=1`: alle icooncentra op dezelfde hoogte.
+- 2026-12-02: Vibe Typer-luisterindicator onder Hyprland gerepareerd.
+  Vibe Typer 1.6.5 zet zijn indicator via de oude hyprlang-IPC zwevend
+  (`hyprctl keyword windowrule` en `dispatch movewindowpixel`), maar
+  Hyprland 0.57.2 draait de Lua-config en antwoordt met `unknown request`.
+  De indicator werd daardoor een tegelvenster van 1259×1362 dat de focus
+  overnam. `config/hypr/conf.d/rules.lua` heeft nu de regel
+  `simter-float-vibetyper-indicator` voor class `vibe-typer` en titel
+  `Recording Indicator`: zwevend, gepind, zonder focus, blur, schaduw,
+  animatie en rand, en met `move` onderin het midden (64 px boven de
+  onderrand). Live getest met een virtueel toetsenbord op `/dev/uinput`: de
+  indicator blijft 425×150 en staat op 2560×1440 op x 1068, y 1226 (bottom
+  1376); qterminal houdt de focus. `Hyprland --verify-config` geeft
+  `config ok`. `docs/hyprland.md` beschrijft de regel en wanneer hij kan
+  vervallen.
+- 2026-12-02: wallpaperrotatie toegevoegd aan het tabblad **Thema**.
+  `settings.json` kreeg `wallpaperRotation.enabled` en
+  `wallpaperRotation.minutes` (1–1440, standaard 30). `SettingsPopup.qml`
+  wisselt met een `Timer` door de geladen lijst, past de volgende wallpaper
+  via hetzelfde pad als een thumbnail toe en laat `Palette.qml` het palet
+  opnieuw berekenen. Een handmatige keuze herstart het interval; met minder
+  dan twee kandidaten staat de rotatie stil. Getest met een tijdelijke
+  config en een nepscript op een interval van één minuut: `settings.json`
+  kreeg de volgende wallpaper, het scriptlog de bijbehorende aanroep en
+  `palette.json` een nieuw palet. De balk laadt zonder QML-fouten.
+- 2026-12-02: stap 13 afgerond. `scripts/simter-theme` genereert donkere
+  GTK3- en GTK4/libadwaita-CSS uit `palette.json`; Qt volgt in BSPWM en
+  Hyprland via `QT_QPA_PLATFORMTHEME=gtk3` en `QT_STYLE_OVERRIDE=Fusion`.
+  `Palette.qml` start de generator na het schrijven van het palet.
+  GTK3/GTK4-CSS parseerde zonder fouten; Qt6 (PyQt6) las dezelfde
+  achtergrond-, tekst- en accentkleuren. Documentatie: `docs/theming.md`;
+  installer en uninstaller kennen de nieuwe mappen en het script.
+- 2026-12-02: Kitty als standaardterminal en een fastfetch-configuratie
+  toegevoegd. `config/kitty/kitty.conf` gebruikt Hack 16 pt, het
+  Simter-palet en `background_opacity 0.88` met dynamische opacity; picom
+  (X11) en Hyprland blurren erachter en de tekst blijft volledig dekkend.
+  Super+Return start in BSPWM en Hyprland nu kitty; de updateknop in de
+  balk gebruikt kitty en de qtxdg-standaardterminal staat voor LXQt, BSPWM
+  en Hyprland op `kitty.desktop` (pcmanfm-qt kreeg `Terminal=kitty`).
+  Fastfetch leest `config/fastfetch/config.jsonc`: een Debian-geïnspireerd
+  logo in Simter-blauw en de OS-regel "Simter Linux (Debian forky/sid)".
+  Getest met een echte kitty-start (geen onbekende configsleutels),
+  `fastfetch` via de geïnstalleerde config, `bash -n install.sh` en
+  `qtxdg-mat def-terminal` in alle drie de desktops. De systeembrede
+  `x-terminal-emulator`-alternative staat nog op qterminal; die wijzigen
+  vraagt root.
+- 2026-12-02: stap 14 afgerond. Rofi vervangt wofi als menusysteem in LXQt,
+  BSPWM en Hyprland. `scripts/simter-theme` schrijft nu ook
+  `config/rofi/generated/simter.rasi` uit `palette.json`; de wrapper
+  `scripts/simter-rofi` biedt apps, vensters, uitvoeren, SSH, combi, het
+  hoofdmenu, energie met bevestiging, systeem, schermafdrukken en
+  cliphist-dmenu. `config/rofi/config.rasi` regelt fuzzy zoeken,
+  Papirus-Dark en Hack; het thema gebruikt dezelfde surface-, border-,
+  tekst- en accentkleuren als de balk, met maten in `em` en DPI 144 op X11.
+  Sneltoetsen: `Super+R` apps, `Super+Tab` vensters en `Super+D` hoofdmenu;
+  Hyprlands `Super+Shift+V` gebruikt nu `simter-rofi clipboard`.
+  `config/rofi/simter-menu.desktop` verschijnt in LXQt; install.sh,
+  uninstall.sh, packages.txt (rofi + libnotify-bin) en de documentatie zijn
+  bijgewerkt. Getest: rasi parseert zonder fouten, het menu en de
+  vensterwisselaar zijn visueel gecontroleerd op X11 (1232×539 respectievelijk
+  1232×194), submenu-navigatie en `ROFI_INFO`-acties werken, en
+  `SIMTER_POWER_DRYRUN=1` logt zonder uit te voeren. De Hyprland-login
+  blijft onderdeel van de openstaande stap 12.
+- 2026-12-02: sneltoetseneditor toegevoegd. Het nieuwe tabblad
+  **Sneltoetsen** in de balk toont één overzicht voor BSPWM, Hyprland en
+  LXQt, met zoeken, filteren per desktop, aan/uit-schakelaars en een
+  formulier om toetsen te wijzigen of eigen opdrachten toe te voegen.
+  `scripts/simter-keybinds` bewaart de keuzes in
+  `~/.config/simterlinux/keybinds.json` en schrijft
+  `hypr/generated/keybinds.lua` en `bspwm/generated/sxhkdrc`;
+  `conf.d/binds.lua` en `bspwmrc` gebruiken die bestanden als ze bestaan en
+  vallen anders terug op de statische config. Een draaiende BSPWM/Hyprland
+  wordt herladen (`SIGUSR1`/`hyprctl reload`). LXQt-systeemsneltoetsen worden
+  gelezen en alleen getoond; de knop **LXQt-editor openen** start daarvoor de
+  oorspronkelijke editor. Eigen LXQt-toetsen komen met
+  `Comment=Simterlinux:` in `globalkeyshortcuts.conf` en worden via D-Bus
+  live bijgewerkt. `uninstall.sh` ruimt alleen die eigen regels op.
+  Getest met `scripts/simter-keybinds --json`, `--save`, `--write`,
+  `--dry-run`, `--run` en `--clean-lxqt` in tijdelijke configs;
+  `Hyprland --verify-config` geeft `config ok`, `sxhkd` parseert de
+  generated config, een tijdelijke LXQt-daemon leest de beheerde sectie en
+  `--clean-lxqt` herstelt de originele LXQt-config byte-for-byte. De balk
+  laadt met `SIMTER_TEST=1`; het nieuwe tabblad en het toevoegformulier zijn
+  visueel gecontroleerd. Documentatie bijgewerkt in `README.md`,
+  `docs/architecture.md`, `docs/bspwm.md`, `docs/hyprland.md` en
+  `docs/install.md`.
+- 2026-12-02: Google Chrome kreeg de standaardsneltoets `Super+B` in alle
+  drie sessies. `scripts/simter-keybinds` heeft een nieuwe standaard
+  `app-browser` (`google-chrome-stable`, doelen BSPWM, Hyprland en LXQt);
+  de statische terugvalbestanden `config/bspwm/sxhkdrc` en
+  `config/hypr/conf.d/binds.lua` hebben dezelfde toets. BSPWM-letters
+  worden nu als kleine keysym geschreven, omdat `B` in X11 Shift+B betekent.
+  De LXQt-sectie blijft gemarkeerd met `Comment=Simterlinux:` en laat alle
+  bestaande LXQt-regels staan; installatie- en uninstallatieteksten en de
+  documentatie zijn daarop aangepast. Live toegepast in de draaiende
+  Hyprland-sessie: `hyprctl configerrors` is leeg, `hyprctl binds` toont
+  `SUPER + B`, `Hyprland --verify-config` geeft met en zonder generated
+  bestand `config ok`, `bash -n install.sh uninstall.sh` en
+  `install.sh --dry-run` slagen, en een tijdelijke `--save`/
+  `--clean-lxqt`-roundtrip herstelt de LXQt-config byte-for-byte.

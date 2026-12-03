@@ -38,6 +38,21 @@ if [ -z "${XDG_CURRENT_DESKTOP:-}" ]; then
     export XDG_CURRENT_DESKTOP="BSPWM:Simterlinux"
 fi
 
+# ------------------------------------------------------------ GTK en Qt
+# GTK-apps lezen het gegenereerde donkere thema uit ~/.config/gtk-3.0 en
+# ~/.config/gtk-4.0. Qt volgt dezelfde kleuren via de GTK3-platformthema-
+# plugin; Fusion houdt de widgetvorm voorspelbaar op Qt5 én Qt6. Alleen
+# zetten als de gebruiker ze niet al zelf heeft overschreven.
+if [ -z "${GTK_THEME:-}" ]; then
+    export GTK_THEME="Adwaita:dark"
+fi
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ]; then
+    export QT_QPA_PLATFORMTHEME=gtk3
+fi
+if [ -z "${QT_STYLE_OVERRIDE:-}" ]; then
+    export QT_STYLE_OVERRIDE=Fusion
+fi
+
 # ---------------------------------------------------------------- defaults
 
 SIMTER_GAPS_IN=${SIMTER_GAPS_IN:-5}
@@ -123,6 +138,9 @@ bspc rule -a org.blueman.Manager  state=floating center=on
 bspc rule -a lxqt-policykit-agent state=floating center=on
 bspc rule -a Zenity               state=floating center=on
 bspc rule -a xmessage             state=floating center=on
+# Het bewerkvenster van de sneltoetseneditor is een gewoon, focusbaar
+# venster; het hoort niet in de tegelindeling.
+bspc rule -a '*:*:Simterlinux-sneltoets' state=floating center=on
 
 # ---------------------------------------------------------------- X-resources
 
@@ -165,9 +183,14 @@ if command -v picom >/dev/null 2>&1 && ! pgrep -x picom >/dev/null 2>&1; then
         --daemon 2>/dev/null || true
 fi
 
-# Sneltoetsen.
+# Sneltoetsen. De editor schrijft generated/sxhkdrc; die is leidend zodra
+# hij bestaat. Zonder generated-bestand geldt de statische sxhkdrc.
+SXHKD_CONFIG="$BSPWM_DIR/sxhkdrc"
+if [ -r "$BSPWM_DIR/generated/sxhkdrc" ]; then
+    SXHKD_CONFIG="$BSPWM_DIR/generated/sxhkdrc"
+fi
 if command -v sxhkd >/dev/null 2>&1 && ! pgrep -x sxhkd >/dev/null 2>&1; then
-    sxhkd -c "$BSPWM_DIR/sxhkdrc" >/dev/null 2>&1 &
+    sxhkd -c "$SXHKD_CONFIG" >/dev/null 2>&1 &
 fi
 
 # Meldingen (X11) en polkit-authenticatie.
@@ -183,6 +206,22 @@ fi
 if command -v xss-lock >/dev/null 2>&1 && command -v i3lock >/dev/null 2>&1 \
         && ! pgrep -x xss-lock >/dev/null 2>&1; then
     xss-lock -- i3lock -n -c 08141a >/dev/null 2>&1 &
+fi
+
+# Dicteren (Vibe Typer). De AppImage staat buiten de repo; simter-vibetyper
+# zoekt hem en start met --autostart. Ontbreekt de AppImage, dan slaat dit
+# blok stil over.
+VIBETYPER_SCRIPT=
+for candidate in \
+    "$HOME/.local/bin/simter-vibetyper" \
+    "$CONFIG_ROOT/../scripts/simter-vibetyper"; do
+    if [ -x "$candidate" ]; then
+        VIBETYPER_SCRIPT=$candidate
+        break
+    fi
+done
+if [ -n "$VIBETYPER_SCRIPT" ]; then
+    "$VIBETYPER_SCRIPT" >/dev/null 2>&1 &
 fi
 
 # De Quickshell-balk. In de ontwikkelomgeving bestaat ~/.config/quickshell/

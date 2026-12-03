@@ -4,14 +4,23 @@
 # tegenhanger heeft, staat dat in de opmerking. De balk heeft een eigen
 # powermenu met bevestiging; daarom zijn er geen directe uitlog-/herstart-
 # toetsen.
+#
+# De sneltoetseneditor schrijft generated/sxhkdrc. Dat bestand is leidend
+# zodra het bestaat; deze statische lijst is de terugval.
 
-# Applicaties
+# Applicaties en menu's (Rofi, thema uit palette.json)
 super + Return
-    qterminal
+    kitty
 super + e
     pcmanfm-qt
+super + b
+    google-chrome-stable
 super + r
-    wofi --show drun
+    simter-rofi apps
+super + Tab
+    simter-rofi windows
+super + d
+    simter-rofi menu
 
 # Vensters
 super + q

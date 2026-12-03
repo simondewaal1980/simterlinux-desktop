@@ -1,24 +1,41 @@
 -- Sneltoetsen. Dezelfde indeling wordt in stap 9 voor BSPWM gebruikt.
 --
--- De terminal is qterminal (LXQt), de bestandsbeheerder pcmanfm-qt en het
--- menu wofi. De balk heeft een eigen powermenu met bevestiging; daarom is
--- er bewust geen directe uitlog-/herstarttoets.
+-- De terminal is kitty, de bestandsbeheerder pcmanfm-qt en het menu Rofi.
+-- De balk heeft een eigen powermenu met bevestiging; daarom is er bewust
+-- geen directe uitlog-/herstarttoets.
+
+-- Bestaat generated/keybinds.lua, dan is dat de volledige lijst uit de
+-- sneltoetseneditor (Instellingen → Sneltoetsen). Ontbreekt het bestand, dan
+-- gelden de standaardwaarden hieronder. Zo werkt de config ook vóór de
+-- eerste keer genereren en in een verse checkout.
+local source = debug.getinfo(1, "S").source:gsub("^@", "")
+local here = source:match("^(.*/)") or ""
+local generated = loadfile(here .. "../generated/keybinds.lua")
+
+if generated then
+    local ok, err = pcall(generated)
+    if not ok then
+        error("Simterlinux: fout in generated/keybinds.lua: " .. tostring(err))
+    end
+else
 
 local mainMod = "SUPER"
 
-local terminal = "qterminal"
+local terminal = "kitty"
 local fileManager = "pcmanfm-qt"
-local menu = "wofi --show drun"
 
--- Applicaties
+-- Applicaties en menu's (Rofi, thema uit palette.json)
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
+hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("google-chrome-stable"))
+hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("simter-rofi apps"))
+hl.bind(mainMod .. " + TAB", hl.dsp.exec_cmd("simter-rofi windows"))
+hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("simter-rofi menu"))
 
 -- Vensters
 hl.bind(mainMod .. " + Q", hl.dsp.window.close())
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
-hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("cliphist list | wofi --dmenu | cliphist decode | wl-copy"))
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("simter-rofi clipboard"))
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen())
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + O", hl.dsp.window.pin())
@@ -67,3 +84,5 @@ hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { locked = true, repeating = true })
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true, repeating = true })
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true, repeating = true })
+
+end

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Simterlinux Menu
+Name[nl]=Simterlinux-menu
+Comment=Rofi-menu met applicaties, vensters, systeem en energie
+Comment[nl]=Rofi-menu met applicaties, vensters, systeem en energie
+Exec=simter-rofi menu
+TryExec=simter-rofi
+Icon=applications-system
+Terminal=false
+Categories=System;
+Keywords=rofi;menu;launcher;simter;simterlinux;
+StartupNotify=false

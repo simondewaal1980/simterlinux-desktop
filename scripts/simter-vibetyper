@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# simter-vibetyper — start Vibe Typer in de Simterlinux-sessies.
+#
+# Vibe Typer is een losse AppImage en zit niet in deze repo. Dit script
+# zoekt hem op de gebruikelijke plekken en start hem met --autostart, zodat
+# BSPWM en Hyprland hem net als LXQt bij het inloggen meenemen. Dezelfde
+# AppImage werkt onder X11 en Wayland.
+#
+# Overschrijven: SIMTER_VIBETYPER=/pad/naar/VibeTyper.AppImage
+# Alleen tonen:  simter-vibetyper --print
+
+set -euo pipefail
+
+find_app() {
+    local candidate
+
+    if [[ -n "${SIMTER_VIBETYPER:-}" ]]; then
+        printf '%s\n' "$SIMTER_VIBETYPER"
+        return 0
+    fi
+
+    for candidate in \
+        "$HOME/Appimages/VibeTyper.AppImage" \
+        "$HOME/Applications/VibeTyper.AppImage" \
+        "$HOME/.local/opt/vibetyper/VibeTyper.AppImage"; do
+        if [[ -x "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+
+    candidate="$(command -v vibetyper 2>/dev/null || true)"
+    if [[ -n "$candidate" ]]; then
+        printf '%s\n' "$candidate"
+    fi
+}
+
+app="$(find_app || true)"
+if [[ -z "$app" || ! -x "$app" ]]; then
+    echo "Vibe Typer niet gevonden; zet SIMTER_VIBETYPER of installeer de AppImage." >&2
+    exit 1
+fi
+
+if [[ "${1:-}" == "--print" ]]; then
+    printf '%s\n' "$app"
+    exit 0
+fi
+
+# De AppImage houdt zelf één venster bij; deze lock voorkomt alleen dat
+# bspwmrc en de Hyprland-autostart allebei een exemplaar starten. De lock
+# blijft vast tijdens de sessie en verdwijnt mee met het proces.
+lock="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/simter-vibetyper.lock"
+exec 9>"$lock"
+if ! flock -n 9; then
+    exit 0
+fi
+
+exec "$app" --autostart

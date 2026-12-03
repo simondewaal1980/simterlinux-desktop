@@ -8,6 +8,13 @@ hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("XCURSOR_THEME", "Adwaita")
 
+-- GTK en Qt delen hetzelfde donkere thema. GTK leest de gegenereerde
+-- ~/.config/gtk-{3,4}.0/gtk.css; Qt volgt via de GTK3-platformthema-plugin
+-- en gebruikt Fusion als voorspelbare widgetstijl op Qt5 én Qt6.
+hl.env("GTK_THEME", "Adwaita:dark")
+hl.env("QT_QPA_PLATFORMTHEME", "gtk3")
+hl.env("QT_STYLE_OVERRIDE", "Fusion")
+
 -- Wayland eerst, met X11 als terugval voor oudere apps.
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("GDK_BACKEND", "wayland,x11")

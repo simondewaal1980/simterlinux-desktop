@@ -11,7 +11,8 @@ intact en kiesbaar in SDDM.
 | --- | --- |
 | `config/bspwm/simterlinux-session` | Sessiewrapper: schaal, desktop-identiteit en `exec bspwm`. |
 | `config/bspwm/bspwmrc` | Werkbladen, gaps, randen, regels, autostart en wallpaper. |
-| `config/bspwm/sxhkdrc` | Sneltoetsen. |
+| `config/bspwm/sxhkdrc` | Statische sneltoetsen; fallback als er nog geen generated-bestand is. |
+| `config/bspwm/generated/sxhkdrc` | Door `simter-keybinds` geschreven sneltoetsen; leidend zodra het bestaat. |
 | `config/bspwm/Xresources` | Donkere X11-kleuren, DPI en cursor. |
 | `config/picom/picom.conf` | Schaduw, blur, fade en afgeronde hoeken. |
 | `config/bspwm/generated/theme.sh` | Optioneel, door stap 10 geschreven; overschrijft de defaults. |
@@ -37,6 +38,14 @@ Dat is standaard dezelfde effectieve 150% als de bestaande LXQt-sessie op de
 4K-monitor. De schaal is via het tabblad **Systeem** van de instellingenwidget
 aan te passen en geldt bij de volgende login. De wrapper start daarna
 `bspwm -c config/bspwm/bspwmrc`.
+
+`simterlinux-session` en `bspwmrc` zetten daarnaast
+`GTK_THEME=Adwaita:dark`, `QT_QPA_PLATFORMTHEME=gtk3` en
+`QT_STYLE_OVERRIDE=Fusion` (alleen als ze nog niet gezet zijn). De wrapper
+dekt ook processen die niet rechtstreeks door `bspwmrc` worden gestart;
+`bspwmrc` zorgt voor het standaard-BSPWM-item van SDDM. Zo gebruiken GTK- en
+Qt-apps hetzelfde gegenereerde donkere thema als de balk. Zie
+[`theming.md`](theming.md).
 
 ## Werkbladen en balk
 
@@ -102,13 +111,20 @@ login; de overige waarden werken direct.
 
 ## Sneltoetsen
 
-De indeling volgt `config/hypr/conf.d/binds.lua`.
+De indeling volgt `config/hypr/conf.d/binds.lua`. De sneltoetseneditor in de
+balk schrijft `generated/sxhkdrc` via `scripts/simter-keybinds`; `bspwmrc`
+gebruikt dat bestand als het bestaat en valt anders terug op
+`config/bspwm/sxhkdrc`. Na opslaan herlaadt het script een draaiende `sxhkd`
+met `SIGUSR1`, of herstart hem als hij nog met de statische config draait.
 
 | Toets | Actie |
 | --- | --- |
-| `Super+Return` | qterminal |
+| `Super+Return` | kitty |
 | `Super+E` | pcmanfm-qt |
-| `Super+R` | wofi (`--show drun`) |
+| `Super+B` | Google Chrome |
+| `Super+R` | Rofi-applicatiemenu |
+| `Super+Tab` | Rofi-vensterwisselaar |
+| `Super+D` | Simterlinux-menu (Rofi) |
 | `Super+Q` | venster sluiten |
 | `Super+V` | zwevend/tiled wisselen |
 | `Super+F` | volledig scherm |
@@ -127,6 +143,10 @@ De indeling volgt `config/hypr/conf.d/binds.lua`.
 | `Super+Shift+R` | BSPWM herladen |
 | `XF86Audio*` | volume/mute via `wpctl` |
 
+De Rofi-menu's gebruiken hetzelfde thema als de balk en werken ook in LXQt.
+Zie [`rofi.md`](rofi.md) voor het hoofdmenu, de schermafdrukken en de
+beschikbare commando's.
+
 Bewuste verschillen met Hyprland:
 
 - **Speciale workspace:** Hyprland heeft `special:magic`; BSPWM heeft geen
@@ -135,8 +155,8 @@ Bewuste verschillen met Hyprland:
   geen geschikte history-tool geïnstalleerd; `Super+Shift+V` blijft vrij.
 - **Slepen/formaat wijzigen met de muis:** BSPWM heeft geen ingebouwde
   pointer-drag zoals Hyprland. Gebruik de richtingstoetsen of de vensterrand.
-- **Uitloggen/herstarten:** bewust alleen via het powermenu in de balk, met
-  bevestiging.
+- **Uitloggen/herstarten:** via het powermenu in de balk of
+  `simter-rofi power`, met bevestiging.
 
 ## Autostart
 
@@ -144,11 +164,13 @@ Bewuste verschillen met Hyprland:
 oplevert:
 
 - `picom` met `config/picom/picom.conf` en de actuele hoekradius;
-- `sxhkd` met `config/bspwm/sxhkdrc`;
+- `sxhkd` met `generated/sxhkdrc` als dat bestaat, anders met
+  `config/bspwm/sxhkdrc`;
 - `dunst` voor meldingen;
 - `lxqt-policykit-agent` voor polkit-authenticatie;
 - `xss-lock` + `i3lock` voor vergrendelen bij schermbeveiliging/suspend;
 - `quickshell -c simter-bar`;
+- Vibe Typer via `simter-vibetyper` (alleen als de AppImage gevonden wordt);
 - de wallpaper uit `settings.json` via `scripts/set-wallpaper --current`
   (of de Debian-standaard als er geen keuze is).
 
@@ -165,6 +187,7 @@ sh -n config/bspwm/bspwmrc
 bash -n config/bspwm/simterlinux-session
 xrdb -n -merge config/bspwm/Xresources
 scripts/simter-wm-settings --dry-run
+scripts/simter-keybinds --dry-run
 SIMTER_WALLPAPER_DRYRUN=1 scripts/set-wallpaper --current
 picom --config config/picom/picom.conf --diagnostics
 timeout 2 sxhkd -c config/bspwm/sxhkdrc

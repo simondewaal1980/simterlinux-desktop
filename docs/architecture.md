@@ -6,7 +6,7 @@ hoe de vensterbeheer-backends eruitzien en welke bestanden tijdens gebruik
 worden gegenereerd.
 
 Uitgangspunt is de bestaande machine: Debian sid, X11, LXQt 2.4.2 en
-Quickshell 0.3.2 in `~/.local/opt/quickshell`. LXQt blijft volledig intact;
+Quickshell 0.3.2 in `~/.local/opt/quickshell`. LXQt blijft intact;
 Simterlinux voegt een losse balk toe en later de BSPWM- en
 Hyprland-sessies.
 
@@ -19,13 +19,18 @@ Hyprland-sessies.
   backend actief is.
 - **Geen wijzigingen aan de LXQt-panelconfig.** De balk is een aparte
   Quickshell-shell. `~/.config/lxqt/panel.conf` wordt nooit door
-  Simterlinux geschreven.
+  Simterlinux geschreven. De generated GTK-CSS is wel gebruikersbreed;
+  Qt-apps in LXQt blijven het LXQt-thema volgen. Alleen voor de standaard
+  Chrome-sneltoets en voor eigen LXQt-sneltoetsen uit de sneltoetseneditor
+  schrijft `simter-keybinds` één gemarkeerde sectie in
+  `globalkeyshortcuts.conf`.
 - **Alles is terug te draaien.** Back-ups staan buiten de repo in
   `~/.config/simterlinux/backup-<datum>/`; de installer uit stap 11 kan
   alles verwijderen.
 - **Eén bron van waarheid voor instellingen.** De instellingenwidget schrijft
-  `settings.json`; alle widgets lezen daaruit. Thema- en WM-bestanden worden
-  daaruit afgeleid.
+  `settings.json`; alle widgets lezen daaruit. Sneltoetsen hebben een eigen
+  beheerbestand (`keybinds.json`), zodat het script ze kan valideren en
+  genereren. Thema- en WM-bestanden worden uit `settings.json` afgeleid.
 
 ## 2. Mappenstructuur in de repo
 
@@ -39,8 +44,10 @@ Simterlinux/
 │   ├── hypr/               # Hyprland-config (Lua) + generated/
 │   ├── bspwm/              # BSPWM-config + generated/
 │   ├── picom/              # picom-config voor BSPWM
-│   └── gtk-3.0/            # GTK-thema-koppeling (donker)
-├── scripts/                # dev-link, update-check, set-wallpaper, wm-settings
+│   ├── gtk-3.0/            # GTK3-basis + generated donker thema
+│   ├── gtk-4.0/            # GTK4/libadwaita-basis + generated thema
+│   └── rofi/               # Rofi-config, menu-item en generated thema
+├── scripts/                # dev-link, wallpaper, wm-settings, keybinds, theme, rofi
 ├── docs/                   # architectuur, installatie, BSPWM en Hyprland
 ├── README.md               # gebruik, sneltoetsen, probleemoplossing, rollback
 └── PROGRESS.md             # voortgang en afspraken
@@ -81,7 +88,8 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | `bar/Volume.qml` | PipeWire-volume via `Quickshell.Services.Pipewire`, fallback `wpctl`. |
 | `bar/Network.qml` | Netwerkstatus via `Quickshell.Networking`, fallback `nmcli`/`ip`. |
 | `bar/PowerMenu.qml` | Popup met lock/suspend/logout/reboot/shutdown, met bevestiging. |
-| `bar/SettingsPopup.qml` | Instellingen in tabs: Thema, Balk, BSPWM, Hyprland, Systeem. |
+| `bar/SettingsPopup.qml` | Instellingen in tabs: Thema, Balk, Sneltoetsen, BSPWM, Hyprland, Systeem. |
+| `bar/KeybindsTab.qml` | Sneltoetsenoverzicht en bewerkvenster; roept `simter-keybinds` aan. |
 
 Fallbacks: `Volume` gebruikt PipeWire en schakelt per sink over op `wpctl`
 als de node geen eigen volume meldt (zoals bluetooth-routes); `Network`
@@ -150,6 +158,42 @@ na 5 s zonder quantizerresultaat blijft het statische donkere palet met
 Werkbladen gebruiken dezelfde rollen: actief = `accent`, bezet =
 `textMuted`, leeg = `border`, urgent = `warning`.
 
+### GTK en Qt
+
+`scripts/simter-theme` leest `palette.json` en schrijft drie gegenereerde
+bestanden:
+
+- `~/.config/gtk-3.0/generated/simterlinux.css`;
+- `~/.config/gtk-4.0/generated/simterlinux.css`;
+- `~/.config/rofi/generated/simter.rasi`.
+
+De statische `gtk.css` in beide mappen importeert alleen dat bestand, zodat
+de import stabiel blijft. De CSS definieert zowel de klassieke GTK-namen
+(`theme_bg_color`, `theme_selected_bg_color`, `borders`, …) als de
+libadwaita-namen (`window_bg_color`, `accent_bg_color`, …). Daardoor krijgen
+GTK3, GTK4 en libadwaita-apps dezelfde donkere vlakken, tekst, randen en
+hetzelfde accent. `settings.ini` kiest Adwaita-dark en Papirus-Dark als
+basis.
+
+Qt gebruikt geen tweede kleurenbestand. De BSPWM- en Hyprland-sessies zetten
+`QT_QPA_PLATFORMTHEME=gtk3` en `QT_STYLE_OVERRIDE=Fusion`; de GTK3-
+platformthema-plugin leest dezelfde GTK-kleuren, Fusion zorgt voor een
+voorspelbare widgetvorm op Qt5 én Qt6. De plugin gebruikt voor vensters en
+knoppen `insensitive_bg_color` en voor invoervelden `theme_bg_color`; die
+twee namen zijn daarom bewust gekoppeld aan het donkere venster- en
+surfaceniveau. Zie [`theming.md`](theming.md) voor de volledige werking.
+
+Rofi gebruikt hetzelfde palet via `config/rofi/generated/simter.rasi`. De
+wrapper `scripts/simter-rofi` opent de menu's en controleert vooraf of dat
+bestand nieuwer is dan `palette.json` en `simter-theme`; zo niet, dan draait
+hij de generator. Daardoor werken de menu's in LXQt, BSPWM en Hyprland met
+dezelfde kleuren, ook als de balk niet draait. Zie
+[`rofi.md`](rofi.md).
+
+`Palette.qml` start de generator pas nadat `palette.json` is weggeschreven.
+Een nieuwe wallpaper of een ander fallbackaccent werkt daardoor door naar
+alle drie de oppervlakken.
+
 ## 5. Configuratie (`settings.json`)
 
 Locatie: `~/.config/simterlinux/settings.json`. `Config.qml` is de enige
@@ -159,6 +203,10 @@ schrijver; ontbrekende sleutels krijgen de hieronder genoemde default.
 {
   "version": 1,
   "wallpaper": "",
+  "wallpaperRotation": {
+    "enabled": false,
+    "minutes": 30
+  },
   "appearance": {
     "theme": "dark",
     "accentFromWallpaper": true,
@@ -211,14 +259,25 @@ schrijver; ontbrekende sleutels krijgen de hieronder genoemde default.
 | Groep | Sleutels | Betekenis |
 | --- | --- | --- |
 | `wallpaper` | pad | Absolute pad naar de gekozen wallpaper. Leeg = systeemdefault (Debian `ceratopsian`, via `scripts/set-wallpaper --default`). |
+| `wallpaperRotation` | `enabled`, `minutes` | Automatisch door de wallpaperlijst wisselen. `minutes` is het interval (1–1440, standaard 30); iedere wissel past ook het palet opnieuw toe. |
 | `appearance` | `theme`, `accentFromWallpaper`, `fallbackAccent`, `scaling` | Donker thema, accent uit wallpaper of vaste kleur, UI-schaal (150%). |
 | `bar` | `position`, `floating`, `height`, `margin`, `opacity`, `widgets` | Plaatsing, zwevend uiterlijk, afmetingen en zichtbaarheid per widget. |
 | `wm` | `gapsIn`, `gapsOut`, `borderWidth`, `rounding`, `hyprland` | Gedeelde vensteropmaak voor BSPWM en Hyprland; `hyprland` bevat de optionele vaste monitorregel (`output`, `mode`, `position`, `scale`). |
 | `weather` | `latitude`, `longitude`, `timezone`, `refreshMinutes` | Open-Meteo-locatie en verversingsinterval. |
 | `updates` | `refreshMinutes` | Interval voor de apt-telling. |
 
-De instellingenwidget bewerkt alleen uiterlijk en gedrag. Er is bewust
-**geen** keybind-editor; sneltoetsen staan in de WM-configs.
+Het tabblad **Sneltoetsen** bewerkt de keybindings los van `settings.json`:
+de beheerliste staat in `~/.config/simterlinux/keybinds.json` en wordt
+uitgevoerd door `scripts/simter-keybinds`. Zo kan het script de invoer
+valideren, de generated configs schrijven en BSPWM/Hyprland live herladen
+zonder dat een ongeldige tussenstand in `settings.json` belandt. De
+LXQt-systeemsneltoetsen worden uit `~/.config/lxqt/globalkeyshortcuts.conf`
+gelezen en alleen getoond; de standaard Chrome-sneltoets en eigen
+LXQt-sneltoetsen worden met het label `Simterlinux:` aan dat bestand
+toegevoegd. Het bewerkformulier is een
+`FloatingWindow`, omdat de balkpopup op X11 een dock is en geen
+toetsenbordfocus krijgt; BSPWM/Hyprland zetten dat venster via een
+vensterregel zwevend en gecentreerd.
 
 ## 6. Backend-interface voor werkbladen
 
@@ -275,12 +334,26 @@ worden tijdens gebruik geschreven.
 | Pad | Geschreven door | Gelezen door |
 | --- | --- | --- |
 | `~/.config/simterlinux/settings.json` | `SettingsPopup.qml` / `Config.qml` | alle widgets |
-| `~/.config/simterlinux/palette.json` | `Palette.qml` | `Theme.qml` |
+| `~/.config/simterlinux/keybinds.json` | `scripts/simter-keybinds` | `settings`-tab Sneltoetsen |
+| `~/.config/simterlinux/palette.json` | `Palette.qml` | `Theme.qml`, `scripts/simter-theme` |
 | `~/.cache/simterlinux/weather.json` | `Weather.qml` | `Weather.qml` (offline-fallback) |
 | `~/.config/hypr/generated/theme.lua` | `scripts/simter-wm-settings` | `hyprland.lua` |
 | `~/.config/hypr/generated/monitor.lua` | `scripts/simter-wm-settings` | `hyprland.lua` |
+| `~/.config/hypr/generated/keybinds.lua` | `scripts/simter-keybinds` | `conf.d/binds.lua` |
 | `~/.config/bspwm/generated/theme.sh` | `scripts/simter-wm-settings` | `bspwmrc` |
+| `~/.config/bspwm/generated/sxhkdrc` | `scripts/simter-keybinds` | `bspwmrc` / `sxhkd` |
+| `~/.config/lxqt/globalkeyshortcuts.conf` (alleen `Simterlinux:`-secties) | `scripts/simter-keybinds` | `lxqt-globalkeysd` |
+| `~/.config/gtk-3.0/generated/simterlinux.css` | `scripts/simter-theme` | GTK3-apps |
+| `~/.config/gtk-4.0/generated/simterlinux.css` | `scripts/simter-theme` | GTK4/libadwaita-apps |
+| `~/.config/rofi/generated/simter.rasi` | `scripts/simter-theme` | `scripts/simter-rofi` |
 | `~/.local/state/simterlinux/*.log` | scripts en Quickshell | diagnose door gebruiker |
+
+`scripts/simter-theme` is de enige schrijver van de gegenereerde GTK-CSS en
+het Rofi-thema.
+Het script slaat ongewijzigde inhoud over en kan met `--dry-run` en
+`--paths` worden gecontroleerd. De statische `gtk.css`-bestanden en
+`settings.ini` komen uit `config/gtk-3.0` en `config/gtk-4.0`; de generated
+CSS staat daarnaast en wordt bij een kopieerinstallatie bewaard.
 
 Hyprland 0.57 leest `hyprland.lua` en niet meer `hyprland.conf`; de
 gegenereerde bestanden heten daarom `.lua`. Zie `docs/hyprland.md`.
@@ -297,6 +370,16 @@ live toe met `hyprctl` of `bspc config`; anders gelden ze bij de volgende
 login. De configmap wordt gekozen via `SIMTER_HYPR_CONFIG` /
 `SIMTER_BSPWM_CONFIG`, dan `~/.config/<wm>`, en anders de repo tijdens de
 ontwikkeling. `--dry-run` toont de inhoud zonder te schrijven.
+
+`scripts/simter-keybinds` is de enige schrijver van de generated
+sneltoetsbestanden. Het leest `keybinds.json` (of de ingebouwde defaults),
+schrijft `keybinds.lua` en `generated/sxhkdrc`, en herlaadt `sxhkd` met
+`SIGUSR1` of start hem opnieuw als hij nog met de statische config draait.
+Hyprland wordt met `hyprctl reload` herladen. LXQt-secties met
+`Comment=Simterlinux:` worden vervangen; alle andere secties en opties in
+`globalkeyshortcuts.conf` blijven staan. Draait `lxqt-globalkeysd`, dan
+worden alleen die eigen acties via D-Bus verwijderd en opnieuw toegevoegd.
+`--dry-run` toont de generated inhoud zonder te schrijven.
 
 `palette.json` bevat minimaal:
 
@@ -334,16 +417,33 @@ het script alleen.
 `~/.config/simterlinux/scripts/set-wallpaper`. Stap 11 zet een stabiele
 installatielocatie en kan de omgevingsvariabele vastleggen.
 
+Met `wallpaperRotation.enabled` aan loopt een `Timer` in `SettingsPopup.qml`
+de geladen lijst rond: na het ingestelde aantal minuten kiest hij de volgende
+wallpaper, past die toe via hetzelfde pad als een klik op een thumbnail en
+laat `Palette.qml` opnieuw het palet berekenen. Een handmatige keuze herstart
+de interval. Met minder dan twee kandidaten staat de rotatie stil.
+
 ## 8. Gegevensstroom
 
 ```text
 wallpaper ──► Palette.qml ──► palette.json ──► Theme ──► balk + popups
+                                   │
+                                   ├──► scripts/simter-theme ──► gtk-3.0/generated/*.css ─► GTK3
+                                   │                         ├──► gtk-4.0/generated/*.css ─► GTK4
+                                   │                         └──► rofi/generated/*.rasi ─► Rofi
+                                   │                                      │
+                                   │                                      └──► Qt (GTK3-platformthema + Fusion)
+                                   │
                                    ▲
 settings.json ──► Config.qml ──────┘
        │
        ├──► scripts/simter-wm-settings ──► hypr/generated/theme.lua ───► Hyprland
        │                                ├──► hypr/generated/monitor.lua ─► Hyprland
        │                                └──► bspwm/generated/theme.sh  ──► BSPWM
+       │
+keybinds.json ──► scripts/simter-keybinds ──► hypr/generated/keybinds.lua ─► Hyprland
+                                            ├──► bspwm/generated/sxhkdrc  ─► sxhkd
+                                            └──► lxqt/globalkeyshortcuts.conf (eigen)
 ```
 
 - Een wallpaperwissel start `Palette.qml`; daarna herleest `Theme` het palet
@@ -351,6 +451,9 @@ settings.json ──► Config.qml ──────┘
 - Een instellingenwijziging schrijft eerst `settings.json`, dan de
   gegenereerde WM-bestanden. Draait de WM, dan wordt live toegepast via
   `hyprctl` of `bspc`; anders geldt de wijziging bij de volgende login.
+- Een sneltoetswijziging gaat via `simter-keybinds` naar `keybinds.json` én
+  de generated bestanden. De editor wacht op de uitvoer van het script; bij
+  een dubbele of ongeldige combinatie blijft de oude configuratie intact.
 
 ## 9. Testmodus
 
@@ -370,6 +473,7 @@ zonder dat het bureaublad verspringt.
 2. Geen writes naar `~/.config/lxqt/` of `~/.config/pcmanfm-qt/`.
 3. Elke popup erft van `PopupBase`; maximaal één popup tegelijk open.
 4. Elke widget degradeert zonder netwerk, DBus-service of WM-backend.
-5. Kleuren komen uit `Theme`, nooit hardcoded in widgets.
+5. Kleuren komen uit `Theme` of uit `palette.json` via `simter-theme`,
+   nooit hardcoded in widgets of gegenereerde bestanden.
 6. Nieuwe instellingen krijgen een default in `Config.qml` en een regel in
    dit document.

@@ -128,6 +128,115 @@ except Exception:
 PY
 }
 
+# Grootste fysieke monitorformaat (in pixels), zodat een SVG scherp genoeg
+# wordt gerenderd. `hyprctl monitors -j` geeft de modus al in fysieke pixels;
+# de schaalfactor hoeft er dus niet meer bij.
+monitor_size() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    hyprctl monitors -j 2>/dev/null | python3 -c '
+import json
+import sys
+
+try:
+    monitors = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+
+width = height = 0
+for monitor in monitors:
+    try:
+        width = max(width, int(monitor.get("width", 0) or 0))
+        height = max(height, int(monitor.get("height", 0) or 0))
+    except (TypeError, ValueError):
+        pass
+
+if width > 0 and height > 0:
+    print(width, height)
+'
+}
+
+# hyprpaper 0.8.5 laadt SVG's niet: de afbeelding wordt met een te kleine
+# maat aangemaakt en hyprpaper probeert niet opnieuw. Render de SVG daarom
+# één keer naar een PNG in de cache en geef die aan hyprpaper. GdkPixbuf
+# (python3-gi) is al aanwezig voor de desktop en kan SVG via librsvg lezen.
+svg_to_png() {
+    local source="$1"
+    local dir name hash out tmp width height size
+
+    dir="${XDG_CACHE_HOME:-$HOME/.cache}/simterlinux/wallpapers"
+    mkdir -p "$dir" || return 1
+
+    hash="$(printf '%s\n' "$source" | sha256sum | cut -c1-16)"
+    name="$(basename -- "$source")"
+    name="${name%.*}"
+    out="$dir/${name}-${hash}.png"
+
+    if [[ -f "$out" && "$out" -nt "$source" ]]; then
+        printf '%s\n' "$out"
+        return 0
+    fi
+
+    width=""
+    height=""
+    size="$(monitor_size)" || size=""
+    if [[ -n "$size" ]]; then
+        read -r width height <<<"$size"
+    fi
+
+    tmp="$out.tmp.$$"
+    if ! python3 - "$source" "$tmp" "$width" "$height" <<'PY'
+import sys
+
+try:
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+except Exception as error:
+    print(f"GdkPixbuf niet beschikbaar: {error}", file=sys.stderr)
+    sys.exit(1)
+
+source, target = sys.argv[1], sys.argv[2]
+try:
+    width = int(sys.argv[3] or 0)
+    height = int(sys.argv[4] or 0)
+except ValueError:
+    width = height = 0
+
+try:
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(source)
+    source_width, source_height = pixbuf.get_width(), pixbuf.get_height()
+
+    # Render op dekking ("cover") zonder de verhouding te veranderen, zodat
+    # hyprpaper niet hoeft op te schalen.
+    if width > 0 and height > 0 and source_width > 0 and source_height > 0:
+        scale = max(width / source_width, height / source_height)
+        width = round(source_width * scale)
+        height = round(source_height * scale)
+        largest = max(width, height)
+        if largest > 8192:
+            width = max(1, round(width * 8192 / largest))
+            height = max(1, round(height * 8192 / largest))
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(source, width, height, False)
+
+    pixbuf.savev(target, "png", [], [])
+except Exception as error:
+    print(f"SVG omzetten mislukt: {error}", file=sys.stderr)
+    sys.exit(1)
+PY
+    then
+        rm -f -- "$tmp"
+        return 1
+    fi
+
+    if ! mv -f -- "$tmp" "$out"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+
+    log "SVG omgezet naar PNG: $source -> $out"
+    printf '%s\n' "$out"
+}
+
 apply_wallpaper() {
     local path="$1"
 
@@ -143,17 +252,35 @@ apply_wallpaper() {
         return 0
     fi
 
-    # Hyprland: hyprpaper laadt de afbeelding en zet hem op alle outputs.
+    # Hyprland: hyprpaper zet de afbeelding op alle outputs. Sinds hyprpaper
+    # 0.8 bestaat preload/unload niet meer; `wallpaper` laadt de afbeelding
+    # zelf. `listactive` is de IPC-opdracht die in deze versie wél bestaat en
+    # vertelt of hyprpaper bereikbaar is. SVG's gaan eerst door svg_to_png,
+    # omdat hyprpaper 0.8.5 ze niet kan laden.
     if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] \
             && command -v hyprctl >/dev/null 2>&1; then
-        if hyprctl hyprpaper listloaded >/dev/null 2>&1; then
-            hyprctl hyprpaper unload all >/dev/null 2>&1 || true
-            hyprctl hyprpaper preload "$path" >/dev/null 2>&1 || true
-            hyprctl hyprpaper wallpaper ",$path" >/dev/null 2>&1 || true
-            log "hyprpaper: $path"
-            printf '%s\n' "$path"
-            return 0
+        if hyprctl hyprpaper listactive >/dev/null 2>&1; then
+            local target="$path"
+            if [[ "${path,,}" == *.svg ]]; then
+                if ! target="$(svg_to_png "$path")" || [[ -z "$target" ]]; then
+                    echo "SVG kon niet naar PNG worden omgezet: $path" >&2
+                    log "fout: SVG-conversie mislukt: $path"
+                    return 1
+                fi
+            fi
+
+            if hyprctl hyprpaper wallpaper ",$target,cover" >/dev/null 2>&1; then
+                log "hyprpaper: $path"
+                printf '%s\n' "$path"
+                return 0
+            fi
+            echo "hyprpaper kon de wallpaper niet toepassen: $path" >&2
+            log "fout: hyprpaper faalde voor $path"
+            return 1
         fi
+        echo "Hyprland draait, maar hyprpaper is niet bereikbaar" >&2
+        log "fout: hyprpaper-IPC niet bereikbaar"
+        return 1
     fi
 
     # X11 (LXQt, BSPWM): feh zet de root-pixmap. --no-fehbg voorkomt dat feh

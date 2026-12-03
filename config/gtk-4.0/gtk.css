@@ -1,0 +1,8 @@
+/* Simterlinux — laadt het gegenereerde donkere GTK4/libadwaita-thema.
+ *
+ * De kleuren komen uit ~/.config/simterlinux/palette.json, hetzelfde palet
+ * als de Quickshell-balk. Het bestand hieronder wordt door `simter-theme`
+ * geschreven; deze import blijft stabiel.
+ */
+
+@import url("generated/simterlinux.css");

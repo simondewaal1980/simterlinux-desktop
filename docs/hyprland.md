@@ -14,7 +14,7 @@ Lua-variant:
 config/hypr/
 ├── hyprland.lua              # instappunt; laadt de onderdelen hieronder
 ├── conf.d/
-│   ├── environment.lua       # Wayland-, Qt- en NVIDIA-variabelen
+│   ├── environment.lua       # Wayland-, GTK/Qt- en NVIDIA-variabelen
 │   ├── general.lua           # gaps, randen, blur, schaduw, animaties
 │   ├── input.lua             # toetsenbord, muis, touchpad, gestures
 │   ├── binds.lua             # sneltoetsen
@@ -22,7 +22,8 @@ config/hypr/
 │   └── autostart.lua         # balk, wallpaper, meldingen, klembord
 ├── generated/                # runtime, niet in Git (stap 10)
 │   ├── theme.lua             # kleuren en afmetingen (optioneel)
-│   └── monitor.lua           # monitorregels (optioneel)
+│   ├── monitor.lua           # monitorregels (optioneel)
+│   └── keybinds.lua          # sneltoetsen uit de editor (optioneel)
 ├── hyprpaper.conf
 ├── hypridle.conf
 └── hyprlock.conf
@@ -107,6 +108,11 @@ in de echte sessie `hyprctl monitors` uit en schrijf de naam in
 Zet in de sessie **geen** `QT_SCALE_FACTOR` of `GDK_SCALE`: de compositor
 schaalt al op 150% en dubbele scaling maakt apps veel te groot.
 
+`conf.d/environment.lua` zet `GTK_THEME=Adwaita:dark`,
+`QT_QPA_PLATFORMTHEME=gtk3` en `QT_STYLE_OVERRIDE=Fusion`. Daardoor lezen
+GTK- en Qt-apps hetzelfde gegenereerde donkere thema als de balk; zie
+[`theming.md`](theming.md).
+
 ## NVIDIA-vereisten
 
 De config is afgestemd op driver **620.70.10** en de eerder herstelde
@@ -146,23 +152,48 @@ Timeshift-snapshot van `@` blijft de terugvaloptic; `@home` blijft intact.
 - `/usr/libexec/hyprpolkitagent` (GUI-authenticatie);
 - `fnott` (meldingen);
 - twee `cliphist`-watchers voor tekst en afbeeldingen;
+- Vibe Typer via `simter-vibetyper` (alleen als de AppImage gevonden wordt);
 - `quickshell -c simter-bar` (de balk).
 
 De balk-symlink wordt in stap 11 door de installer gemaakt. Zonder die
 symlink faalt alleen de balk; de rest van de sessie blijft werken.
 
+## Vensterregels
+
+`conf.d/rules.lua` houdt de regels bewust klein: alleen bekende
+hulpvensters en dialoogvensters worden zwevend of ongemoeid gelaten.
+
+Eén uitzondering is de luisterindicator van Vibe Typer. Vibe Typer 1.6.5
+probeert die zelf via de oude hyprlang-IPC (`hyprctl keyword windowrule`
+en `dispatch movewindowpixel`) zwevend te maken. Hyprland 0.57 leest deze
+config in Lua en antwoordt daarop met `unknown request`. Zonder ingrijpen
+wordt de indicator een tegelvenster dat het halve scherm vult en de focus
+steelt. De regel `simter-float-vibetyper-indicator` vangt dat op met de
+klasse `vibe-typer` en titel `Recording Indicator`: zwevend, vastgezet,
+zonder focus, blur, schaduw, animatie of rand, en onderin het midden van
+het scherm. De indicator blijft klein en de focus blijft in de app waarin
+je dicteert. Zodra een nieuwe Vibe Typer de Lua-IPC ondersteunt, kan deze
+regel vervallen.
+
 ## Sneltoetsen
 
-Hoofdmodifier is **Super**.
+Hoofdmodifier is **Super**. `conf.d/binds.lua` laadt
+`generated/keybinds.lua` als dat bestaat; dat bestand wordt door
+`scripts/simter-keybinds` geschreven vanuit het tabblad **Sneltoetsen**.
+Ontbreekt het, dan gelden de standaardwaarden in `binds.lua`. Na opslaan
+herlaadt het script Hyprland met `hyprctl reload`.
 
 | Toets | Actie |
 | --- | --- |
-| Super + Enter | qterminal |
+| Super + Enter | kitty |
 | Super + E | pcmanfm-qt |
-| Super + R | wofi (applicatiemenu) |
+| Super + B | Google Chrome |
+| Super + R | Rofi-applicatiemenu |
+| Super + Tab | Rofi-vensterwisselaar |
+| Super + D | Simterlinux-menu (Rofi) |
 | Super + Q | venster sluiten |
 | Super + V | zwevend aan/uit |
-| Super + Shift + V | klembordgeschiedenis |
+| Super + Shift + V | klembordgeschiedenis (Rofi) |
 | Super + F | volledig scherm |
 | Super + P | pseudo-tegel |
 | Super + O | vastzetten |
@@ -181,17 +212,29 @@ Hoofdmodifier is **Super**.
 | Print | schermafdruk naar klembord |
 | Super + Shift + S | gebied kiezen en naar klembord |
 
-Uitloggen, herstarten en afsluiten verlopen via het powermenu in de balk,
-met bevestiging. Er is bewust geen directe sneltoets voor destructieve
-acties.
+Uitloggen, herstarten en afsluiten verlopen via het powermenu in de balk of
+`simter-rofi power`, met bevestiging. Er is bewust geen directe sneltoets
+voor destructieve acties.
+
+De Rofi-menu's lezen hetzelfde `palette.json` als de balk en pakken onder
+Wayland automatisch de juiste monitor-DPI. Zie [`rofi.md`](rofi.md).
 
 ## Wallpaper, idle en lock
 
-- `hyprpaper.conf` preloadt de Debian-standaardwallpaper als startwaarde.
-  Tijdens de sessie past `scripts/set-wallpaper` de gekozen wallpaper toe
-  via `hyprctl hyprpaper`. De keuze zelf staat in `settings.json`.
-  `hyprpaper` 0.8.5 is tegen `librsvg-2` gelinkt en kan de Debian-SVG
-  rechtstreeks laden; een PNG-conversie is niet nodig.
+- `hyprpaper.conf` zet de Debian-standaardwallpaper als startwaarde.
+  `conf.d/autostart.lua` start hyprpaper en past daarna, zodra de IPC
+  antwoordt, de keuze uit `settings.json` toe met
+  `scripts/set-wallpaper --current`. Tijdens de sessie doet de
+  instellingenwidget hetzelfde via `hyprctl hyprpaper wallpaper`.
+  `hyprpaper` 0.8.5 kent geen `preload`/`unload`/`listloaded` meer; het
+  script gebruikt `wallpaper` en controleert de IPC met `listactive`.
+  `hyprpaper` 0.8.5 kan de Debian-SVG's ondanks de librsvg-link niet laden:
+  de afbeelding wordt vóór de lay-out met maat 0×0 aangemaakt en de fout
+  wordt daarna niet opnieuw geprobeerd (het scherm blijft zwart).
+  `scripts/set-wallpaper` rendert een SVG daarom één keer naar een PNG in
+  `~/.cache/simterlinux/wallpapers/` (via GdkPixbuf/librsvg) en geeft die
+  PNG aan hyprpaper. De cache wordt hergebruikt zolang het origineel niet
+  is gewijzigd.
 - `hypridle.conf` vergrendelt na 5 minuten, zet het scherm na 5,5 minuut
   uit en gaat na 30 minuten in slaapstand. Na ontwaken wordt DPMS weer
   aangezet.
@@ -216,7 +259,14 @@ volgende login. Handmatig controleren:
 ```sh
 scripts/simter-wm-settings --dry-run
 scripts/simter-wm-settings --write
+scripts/simter-keybinds --dry-run
+scripts/simter-keybinds --write
 ```
+
+Het tabblad **Sneltoetsen** beheert daarnaast `generated/keybinds.lua`.
+`binds.lua` laadt dat bestand als het bestaat en gebruikt anders de
+statische standaardwaarden. Zie `scripts/simter-keybinds --json` voor het
+complete overzicht en `~/.local/state/simterlinux/keybinds.log` bij fouten.
 
 ## Installatie (stap 11)
 

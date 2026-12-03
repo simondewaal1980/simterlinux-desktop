@@ -1,0 +1,1612 @@
+#!/usr/bin/env python3
+"""simter-keybinds — sneltoetsen beheren voor BSPWM, Hyprland en LXQt.
+
+De gebruikerskeuzes staan in ~/.config/simterlinux/keybinds.json. Ontbreekt
+dat bestand, dan gelden de ingebouwde standaardsneltoetsen uit dit script.
+Het script schrijft daaruit:
+
+  <hypr-config>/generated/keybinds.lua    Hyprland-binds
+  <bspwm-config>/generated/sxhkdrc        sxhkd-config
+  ~/.config/lxqt/globalkeyshortcuts.conf  alleen door Simterlinux beheerde
+                                          LXQt-sneltoetsen (de rest blijft staan)
+
+Een draaiende BSPWM/Hyprland wordt direct herladen. Draait LXQt, dan worden
+alleen de door Simterlinux toegevoegde LXQt-acties via D-Bus bijgewerkt.
+
+Gebruik:
+  simter-keybinds --json                 # overzicht voor de instellingenwidget
+  simter-keybinds --save '<json>'        # volledige beheerliste opslaan
+  simter-keybinds --reset                # terug naar de standaardwaarden
+  simter-keybinds --write [--no-live]    # configs genereren (installatie)
+  simter-keybinds --dry-run              # tonen, niets schrijven
+  simter-keybinds --paths                # paden als JSON
+  simter-keybinds --run ID               # commando van een eigen sneltoets
+  simter-keybinds --clean-lxqt           # alleen Simter-LXQt-acties verwijderen
+
+Omgevingsvariabelen:
+  SIMTER_KEYBINDS_FILE     pad naar keybinds.json
+  SIMTER_HYPR_CONFIG       Hyprland-configmap
+  SIMTER_BSPWM_CONFIG      BSPWM-configmap
+  SIMTER_LXQT_GLOBALS      pad naar globalkeyshortcuts.conf
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import quote, unquote
+
+HOME = Path.home()
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "simterlinux"
+KEYBINDS_DIR = STATE_DIR / "keybinds"
+LOG_PATH = STATE_DIR / "keybinds.log"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+TARGETS = ("bspwm", "hyprland", "lxqt")
+TARGET_LABELS = {"bspwm": "BSPWM", "hyprland": "Hyprland", "lxqt": "LXQt"}
+MOD_ORDER = ("super", "ctrl", "alt", "shift")
+MOD_LABELS = {"super": "Super", "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift"}
+MOD_ALIASES = {
+    "super": "super", "meta": "super", "mod4": "super", "win": "super",
+    "ctrl": "ctrl", "control": "ctrl", "mod1": "ctrl",
+    "alt": "alt", "mod1": "alt",
+    "shift": "shift",
+}
+CUSTOM_CATEGORY = "Eigen sneltoetsen"
+LXQT_CATEGORY = "LXQt (systeem)"
+LXQT_MARKER = "Simterlinux:"
+
+ACTION_LABELS = {
+    "exec": "Eigen opdracht",
+    "window.close": "Venster sluiten",
+    "window.float": "Zwevend aan/uit",
+    "window.fullscreen": "Volledig scherm",
+    "window.pseudo": "Pseudo-tegel",
+    "window.pin": "Vastzetten",
+    "window.split": "Splitsing wisselen",
+    "window.drag": "Venster slepen",
+    "window.resize": "Venster formaat wijzigen",
+    "window.focus-under-pointer": "Venster onder cursor focussen",
+    "focus.left": "Focus naar links",
+    "focus.right": "Focus naar rechts",
+    "focus.up": "Focus omhoog",
+    "focus.down": "Focus omlaag",
+    "window.move.left": "Venster naar links",
+    "window.move.right": "Venster naar rechts",
+    "window.move.up": "Venster omhoog",
+    "window.move.down": "Venster omlaag",
+    "workspace.focus": "Naar werkblad",
+    "workspace.move": "Venster naar werkblad",
+    "workspace.prev": "Vorig werkblad",
+    "workspace.next": "Volgend werkblad",
+    "workspace.special": "Speciaal werkblad",
+    "workspace.special.move": "Venster naar speciaal werkblad",
+    "screenshot": "Schermafdruk naar klembord",
+    "screenshot.area": "Schermafdruk van selectie",
+    "session.lock": "Vergrendelen",
+    "wm.reload": "Windowmanager herladen",
+    "audio.raise": "Volume verhogen",
+    "audio.lower": "Volume verlagen",
+    "audio.mute": "Geluid dempen",
+    "audio.mic-mute": "Microfoon dempen",
+    "clipboard.history": "Klembordgeschiedenis",
+    "lxqt": "LXQt-systeemactie",
+}
+
+
+def log(message: str) -> None:
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        with LOG_PATH.open("a", encoding="utf-8") as handle:
+            handle.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {message}\n")
+    except OSError:
+        pass
+
+
+def read_json(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def atomic_write(path: Path, content: str, mode: int | None = None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if mode is None:
+        try:
+            mode = path.stat().st_mode & 0o777
+        except OSError:
+            mode = 0o644
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", delete=False
+    ) as handle:
+        handle.write(content)
+        temporary = Path(handle.name)
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+
+
+def run(command: list[str], timeout: int = 5) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(command, 127, "", str(error))
+
+
+def resolve_config_dir(name: str, marker: str, environment: str) -> Path:
+    override = os.environ.get(environment, "").strip()
+    candidates = []
+    if override:
+        candidates.append(Path(override).expanduser())
+    candidates.append(CONFIG_HOME / name)
+    candidates.append(PROJECT_ROOT / "config" / name)
+
+    for candidate in candidates:
+        if (candidate / marker).is_file():
+            return candidate
+    return PROJECT_ROOT / "config" / name
+
+
+def keybinds_path() -> Path:
+    override = os.environ.get("SIMTER_KEYBINDS_FILE", "").strip()
+    return Path(override).expanduser() if override else CONFIG_HOME / "simterlinux" / "keybinds.json"
+
+
+def lxqt_path() -> Path:
+    override = os.environ.get("SIMTER_LXQT_GLOBALS", "").strip()
+    return (
+        Path(override).expanduser()
+        if override
+        else CONFIG_HOME / "lxqt" / "globalkeyshortcuts.conf"
+    )
+
+
+def runner_path() -> Path:
+    installed = HOME / ".local/bin/simter-keybinds"
+    if installed.exists():
+        return installed
+    return Path(__file__).resolve()
+
+
+def make_item(
+    item_id: str,
+    label: str,
+    category: str,
+    mods: list[str],
+    key: str,
+    action: str = "exec",
+    command: str = "",
+    targets: tuple[str, ...] = ("bspwm", "hyprland"),
+    arg: int | None = None,
+) -> dict:
+    item = {
+        "id": item_id,
+        "label": label,
+        "category": category,
+        "mods": list(mods),
+        "key": key,
+        "action": action,
+        "targets": list(targets),
+        "enabled": True,
+        "builtin": True,
+        "custom": False,
+        "native": False,
+    }
+    if arg is not None:
+        item["arg"] = arg
+    if action == "exec":
+        item["command"] = command
+    return item
+
+
+DEFAULTS: list[dict] = [
+    make_item("app-terminal", "Terminal", "Applicaties", ["super"], "Return", command="kitty"),
+    make_item("app-files", "Bestandsbeheer", "Applicaties", ["super"], "E", command="pcmanfm-qt"),
+    make_item(
+        "app-browser",
+        "Google Chrome",
+        "Applicaties",
+        ["super"],
+        "B",
+        command="google-chrome-stable",
+        targets=("bspwm", "hyprland", "lxqt"),
+    ),
+    make_item("app-menu", "Applicatiemenu", "Applicaties", ["super"], "R", command="simter-rofi apps"),
+    make_item("app-windows", "Vensterwisselaar", "Applicaties", ["super"], "Tab", command="simter-rofi windows"),
+    make_item("app-dashboard", "Simterlinux-menu", "Applicaties", ["super"], "D", command="simter-rofi menu"),
+    make_item("window-close", "Venster sluiten", "Vensters", ["super"], "Q", action="window.close"),
+    make_item("window-float", "Zwevend aan/uit", "Vensters", ["super"], "V", action="window.float"),
+    make_item("window-fullscreen", "Volledig scherm", "Vensters", ["super"], "F", action="window.fullscreen"),
+    make_item("window-pseudo", "Pseudo-tegel", "Vensters", ["super"], "P", action="window.pseudo"),
+    make_item("window-pin", "Vastzetten", "Vensters", ["super"], "O", action="window.pin"),
+    make_item("window-split", "Splitsing wisselen", "Vensters", ["super"], "J", action="window.split"),
+    make_item(
+        "window-clipboard",
+        "Klembordgeschiedenis",
+        "Vensters",
+        ["super", "shift"],
+        "V",
+        action="clipboard.history",
+        targets=("hyprland",),
+    ),
+    make_item(
+        "window-drag",
+        "Venster slepen",
+        "Vensters",
+        ["super"],
+        "mouse:272",
+        action="window.drag",
+        targets=("hyprland",),
+    ),
+    make_item(
+        "window-resize",
+        "Venster formaat wijzigen",
+        "Vensters",
+        ["super"],
+        "mouse:273",
+        action="window.resize",
+        targets=("hyprland",),
+    ),
+    make_item(
+        "window-focus-pointer",
+        "Venster onder cursor focussen",
+        "Vensters",
+        ["super"],
+        "button1",
+        action="window.focus-under-pointer",
+        targets=("bspwm",),
+    ),
+    make_item(
+        "window-focus-pointer-alt",
+        "Venster onder cursor focussen (rechts)",
+        "Vensters",
+        ["super"],
+        "button3",
+        action="window.focus-under-pointer",
+        targets=("bspwm",),
+    ),
+    make_item("focus-left", "Focus naar links", "Focus en verplaatsen", ["super"], "Left", action="focus.left"),
+    make_item("focus-right", "Focus naar rechts", "Focus en verplaatsen", ["super"], "Right", action="focus.right"),
+    make_item("focus-up", "Focus omhoog", "Focus en verplaatsen", ["super"], "Up", action="focus.up"),
+    make_item("focus-down", "Focus omlaag", "Focus en verplaatsen", ["super"], "Down", action="focus.down"),
+    make_item(
+        "move-left",
+        "Venster naar links",
+        "Focus en verplaatsen",
+        ["super", "shift"],
+        "Left",
+        action="window.move.left",
+    ),
+    make_item(
+        "move-right",
+        "Venster naar rechts",
+        "Focus en verplaatsen",
+        ["super", "shift"],
+        "Right",
+        action="window.move.right",
+    ),
+    make_item(
+        "move-up",
+        "Venster omhoog",
+        "Focus en verplaatsen",
+        ["super", "shift"],
+        "Up",
+        action="window.move.up",
+    ),
+    make_item(
+        "move-down",
+        "Venster omlaag",
+        "Focus en verplaatsen",
+        ["super", "shift"],
+        "Down",
+        action="window.move.down",
+    ),
+]
+
+for index in range(1, 11):
+    DEFAULTS.append(
+        make_item(
+            f"workspace-{index}",
+            f"Werkblad {index}",
+            "Werkbladen",
+            ["super"],
+            str(index % 10),
+            action="workspace.focus",
+            arg=index,
+        )
+    )
+for index in range(1, 11):
+    DEFAULTS.append(
+        make_item(
+            f"workspace-move-{index}",
+            f"Venster naar werkblad {index}",
+            "Werkbladen",
+            ["super", "shift"],
+            str(index % 10),
+            action="workspace.move",
+            arg=index,
+        )
+    )
+
+DEFAULTS += [
+    make_item(
+        "workspace-prev-scroll-bspwm",
+        "Vorig werkblad (scrollen)",
+        "Werkbladen",
+        ["super"],
+        "button4",
+        action="workspace.prev",
+        targets=("bspwm",),
+    ),
+    make_item(
+        "workspace-next-scroll-bspwm",
+        "Volgend werkblad (scrollen)",
+        "Werkbladen",
+        ["super"],
+        "button5",
+        action="workspace.next",
+        targets=("bspwm",),
+    ),
+    make_item(
+        "workspace-prev-scroll-hyprland",
+        "Vorig werkblad (scrollen)",
+        "Werkbladen",
+        ["super"],
+        "mouse_up",
+        action="workspace.prev",
+        targets=("hyprland",),
+    ),
+    make_item(
+        "workspace-next-scroll-hyprland",
+        "Volgend werkblad (scrollen)",
+        "Werkbladen",
+        ["super"],
+        "mouse_down",
+        action="workspace.next",
+        targets=("hyprland",),
+    ),
+    make_item(
+        "workspace-special",
+        "Speciaal (scratchpad-)werkblad",
+        "Werkbladen",
+        ["super"],
+        "grave",
+        action="workspace.special",
+        targets=("hyprland",),
+    ),
+    make_item(
+        "workspace-special-move",
+        "Venster naar speciaal werkblad",
+        "Werkbladen",
+        ["super", "shift"],
+        "grave",
+        action="workspace.special.move",
+        targets=("hyprland",),
+    ),
+    make_item("screenshot", "Schermafdruk naar klembord", "Schermafdrukken", [], "Print", action="screenshot"),
+    make_item(
+        "screenshot-area",
+        "Schermafdruk van selectie",
+        "Schermafdrukken",
+        ["super", "shift"],
+        "S",
+        action="screenshot.area",
+    ),
+    make_item("session-lock", "Vergrendelen", "Vergrendelen en herladen", ["super"], "L", action="session.lock"),
+    make_item(
+        "wm-reload",
+        "Windowmanager herladen",
+        "Vergrendelen en herladen",
+        ["super", "shift"],
+        "R",
+        action="wm.reload",
+    ),
+    make_item("audio-raise", "Volume verhogen", "Media", [], "XF86AudioRaiseVolume", action="audio.raise"),
+    make_item("audio-lower", "Volume verlagen", "Media", [], "XF86AudioLowerVolume", action="audio.lower"),
+    make_item("audio-mute", "Geluid dempen", "Media", [], "XF86AudioMute", action="audio.mute"),
+    make_item("audio-mic-mute", "Microfoon dempen", "Media", [], "XF86AudioMicMute", action="audio.mic-mute"),
+]
+
+DEFAULT_BY_ID = {item["id"]: item for item in DEFAULTS}
+
+LETTERS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+DIGITS = set("0123456789")
+FUNCTION_KEYS = {f"F{number}" for number in range(1, 25)}
+NAMED_KEYS = {
+    "Return", "Escape", "Tab", "Space", "BackSpace", "Delete", "Insert",
+    "Home", "End", "Page_Up", "Page_Down", "Left", "Right", "Up", "Down",
+    "Print", "Menu", "Pause", "Scroll_Lock",
+    "grave", "minus", "equal", "bracketleft", "bracketright", "backslash",
+    "semicolon", "apostrophe", "comma", "period", "slash",
+}
+MEDIA_KEYS = {
+    "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute",
+    "XF86AudioMicMute", "XF86AudioPlay", "XF86AudioPause",
+    "XF86AudioNext", "XF86AudioPrev", "XF86AudioStop",
+    "XF86AudioMedia", "XF86Eject", "XF86MonBrightnessUp",
+    "XF86MonBrightnessDown", "XF86Sleep", "XF86Suspend", "XF86PowerOff",
+    "XF86HomePage", "XF86Search",
+}
+MOUSE_KEYS = {
+    "mouse_down", "mouse_up", "mouse:272", "mouse:273", "mouse:274",
+    "mouse:275", "mouse:276",
+    *{f"button{number}" for number in range(1, 25)},
+}
+KEY_ALIASES = {
+    "enter": "Return",
+    "return": "Return",
+    "esc": "Escape",
+    "escape": "Escape",
+    "space": "Space",
+    "spacebar": "Space",
+    "tab": "Tab",
+    "backspace": "BackSpace",
+    "back_space": "BackSpace",
+    "del": "Delete",
+    "delete": "Delete",
+    "insert": "Insert",
+    "ins": "Insert",
+    "home": "Home",
+    "end": "End",
+    "pageup": "Page_Up",
+    "page_up": "Page_Up",
+    "pgup": "Page_Up",
+    "prior": "Page_Up",
+    "pagedown": "Page_Down",
+    "page_down": "Page_Down",
+    "pgdown": "Page_Down",
+    "next": "Page_Down",
+    "left": "Left",
+    "right": "Right",
+    "up": "Up",
+    "down": "Down",
+    "print": "Print",
+    "printscreen": "Print",
+    "print_screen": "Print",
+    "menu": "Menu",
+    "pause": "Pause",
+    "scroll_lock": "Scroll_Lock",
+    "scrolllock": "Scroll_Lock",
+    "grave": "grave",
+    "backtick": "grave",
+    "minus": "minus",
+    "equal": "equal",
+    "bracketleft": "bracketleft",
+    "bracketright": "bracketright",
+    "backslash": "backslash",
+    "semicolon": "semicolon",
+    "apostrophe": "apostrophe",
+    "quote": "apostrophe",
+    "comma": "comma",
+    "period": "period",
+    "dot": "period",
+    "slash": "slash",
+}
+NO_MODIFIER_KEYS = {
+    "Print", "Pause", "Scroll_Lock",
+    *FUNCTION_KEYS,
+    *MEDIA_KEYS,
+}
+
+
+class KeybindError(ValueError):
+    """Fout in een sneltoets of in de beheerliste."""
+
+
+def normalise_key(raw) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        raise KeybindError("De toets mag niet leeg zijn.")
+
+    lowered = text.lower()
+    if lowered in KEY_ALIASES:
+        return KEY_ALIASES[lowered]
+    if len(text) == 1 and text.upper() in LETTERS:
+        return text.upper()
+    if len(text) == 1 and text in DIGITS:
+        return text
+    if re.fullmatch(r"[fF]\d{1,2}", text):
+        candidate = text.upper()
+        if candidate in FUNCTION_KEYS:
+            return candidate
+    if text in NAMED_KEYS or text in MEDIA_KEYS or text in MOUSE_KEYS:
+        return text
+    if lowered in {key.lower() for key in MEDIA_KEYS}:
+        for key in MEDIA_KEYS:
+            if key.lower() == lowered:
+                return key
+    if lowered.startswith("xf86"):
+        for key in MEDIA_KEYS:
+            if key.lower() == lowered:
+                return key
+    if re.fullmatch(r"mouse:\d{1,3}", lowered):
+        return lowered
+    if re.fullmatch(r"button\d{1,2}", lowered):
+        return lowered
+    raise KeybindError(
+        f"Onbekende toets '{text}'. Gebruik bijvoorbeeld Return, Space, Left, "
+        "Print, F5, grave of button4."
+    )
+
+
+def normalise_mods(raw) -> list[str]:
+    if raw is None:
+        values: list = []
+    elif isinstance(raw, str):
+        values = raw.split("+")
+    elif isinstance(raw, (list, tuple)):
+        values = list(raw)
+    else:
+        raise KeybindError("Ongeldige modifiers.")
+
+    found = set()
+    for value in values:
+        name = str(value).strip().lower()
+        if not name:
+            continue
+        if name not in MOD_ALIASES:
+            raise KeybindError(f"Onbekende modifier '{value}'.")
+        found.add(MOD_ALIASES[name])
+    return [name for name in MOD_ORDER if name in found]
+
+
+def clean_text(value, field: str, maximum: int, allow_empty: bool = False) -> str:
+    text = str(value or "").strip()
+    if "\n" in text or "\r" in text or "\0" in text:
+        raise KeybindError(f"{field} mag geen regeleinden bevatten.")
+    if not text and not allow_empty:
+        raise KeybindError(f"{field} mag niet leeg zijn.")
+    if len(text) > maximum:
+        raise KeybindError(f"{field} is te lang (maximaal {maximum} tekens).")
+    return text
+
+
+def validate_item(item: dict, default: dict | None = None) -> dict:
+    if not isinstance(item, dict):
+        raise KeybindError("Ongeldige sneltoets.")
+
+    item_id = str(item.get("id") or "").strip()
+    if not item_id or not re.fullmatch(r"[A-Za-z0-9._:-]+", item_id):
+        raise KeybindError("Ongeldig sneltoets-id.")
+
+    label = clean_text(item.get("label"), "Naam", 80)
+    mods = normalise_mods(item.get("mods"))
+    key = normalise_key(item.get("key"))
+    targets = item.get("targets")
+    if not isinstance(targets, list):
+        raise KeybindError(f"Ongeldige doelen voor '{label}'.")
+    cleaned_targets = []
+    for target in targets:
+        name = str(target).strip().lower()
+        if name not in TARGETS:
+            raise KeybindError(f"Onbekend doel '{target}'.")
+        if name not in cleaned_targets:
+            cleaned_targets.append(name)
+    if not cleaned_targets:
+        raise KeybindError(f"Kies minstens één desktop voor '{label}'.")
+
+    if default is not None:
+        action = default["action"]
+        category = default["category"]
+        cleaned_targets = list(default["targets"])
+        arg = default.get("arg")
+    else:
+        action = "exec"
+        category = CUSTOM_CATEGORY
+        arg = None
+
+    if action == "exec":
+        command = clean_text(item.get("command"), "Opdracht", 500)
+        if command.endswith("\\"):
+            raise KeybindError(
+                f"'{label}': een opdracht mag niet eindigen met een backslash."
+            )
+    else:
+        command = ""
+
+    if not mods and key not in NO_MODIFIER_KEYS:
+        raise KeybindError(
+            f"'{label}' heeft een modifier nodig (bijvoorbeeld Super of Shift), "
+            "of een speciale toets zoals Print of F5."
+        )
+    if key in MOUSE_KEYS and "lxqt" in cleaned_targets:
+        raise KeybindError(
+            f"'{label}': LXQt ondersteunt alleen toetsenbordsneltoetsen, geen muis."
+        )
+    if ("hyprland" in cleaned_targets and key.startswith("button")
+            and key not in {
+                "button1", "button2", "button3", "button4", "button5",
+                "button8", "button9",
+            }):
+        raise KeybindError(
+            f"'{label}': Hyprland ondersteunt {key} niet als muisbinding."
+        )
+    if ("bspwm" in cleaned_targets and key.startswith("mouse:")
+            and key not in {
+                "mouse:272", "mouse:273", "mouse:274", "mouse:275", "mouse:276",
+            }):
+        raise KeybindError(
+            f"'{label}': BSPWM ondersteunt {key} niet als muisbinding."
+        )
+
+    enabled = bool(item.get("enabled", True))
+
+    result = {
+        "id": item_id,
+        "label": label,
+        "category": category,
+        "mods": mods,
+        "key": key,
+        "action": action,
+        "targets": cleaned_targets,
+        "enabled": enabled,
+        "builtin": default is not None,
+        "custom": default is None,
+        "native": False,
+    }
+    if arg is not None:
+        result["arg"] = arg
+    if action == "exec":
+        result["command"] = command
+    return result
+
+
+def load_state() -> list[dict]:
+    raw = read_json(keybinds_path())
+    saved = raw.get("shortcuts") if isinstance(raw, dict) else None
+    if not isinstance(saved, list):
+        return [validate_item(dict(item), item) for item in DEFAULTS]
+
+    saved_by_id: dict[str, dict] = {}
+    for item in saved:
+        if isinstance(item, dict) and item.get("native"):
+            continue
+        if not isinstance(item, dict):
+            continue
+        item_id = str(item.get("id") or "")
+        if item_id and item_id not in saved_by_id:
+            saved_by_id[item_id] = item
+
+    result: list[dict] = []
+    for default in DEFAULTS:
+        candidate = saved_by_id.pop(default["id"], None)
+        if candidate is None:
+            result.append(validate_item(dict(default), default))
+            continue
+        try:
+            result.append(validate_item(candidate, default))
+        except KeybindError as error:
+            log(f"ongeldige opgeslagen sneltoets {default['id']}: {error}")
+            result.append(validate_item(dict(default), default))
+
+    for item_id, item in saved_by_id.items():
+        if item_id in DEFAULT_BY_ID:
+            continue
+        try:
+            result.append(validate_item(item))
+        except KeybindError as error:
+            log(f"eigen sneltoets {item_id} overgeslagen: {error}")
+
+    return result
+
+
+def managed_lxqt_items(items: list[dict]) -> list[dict]:
+    return [
+        item
+        for item in items
+        if item["enabled"] and item["action"] == "exec" and "lxqt" in item["targets"]
+    ]
+
+
+def display_combo(item: dict) -> str:
+    parts = [MOD_LABELS.get(mod, mod) for mod in item.get("mods", [])]
+    parts.append(key_label(item.get("key", "")))
+    return " + ".join(parts)
+
+
+def key_label(key: str) -> str:
+    labels = {
+        "mouse_down": "Scroll omlaag",
+        "mouse_up": "Scroll omhoog",
+        "mouse:272": "Muis links",
+        "mouse:273": "Muis rechts",
+        "mouse:274": "Muis midden",
+        "button4": "Scroll omhoog",
+        "button5": "Scroll omlaag",
+        "grave": "`",
+        "Page_Up": "Page Up",
+        "Page_Down": "Page Down",
+    }
+    if key.startswith("button"):
+        return "Muis " + key.removeprefix("button")
+    return labels.get(key, key)
+
+
+def describe_item(item: dict) -> str:
+    if item["action"] == "exec":
+        command = item.get("command", "")
+        return f"Opdracht: {command}"
+    label = ACTION_LABELS.get(item["action"], item["action"])
+    if item.get("arg") is not None and item["action"] in ("workspace.focus", "workspace.move"):
+        return f"{label} {item['arg']}"
+    return label
+
+
+def bspwm_key(item: dict) -> str:
+    key = item["key"]
+    # X11-keysyms zijn hoofdlettergevoelig: 'B' betekent Shift+b. De editor
+    # bewaart letters als hoofdletter, maar sxhkd verwacht de ongedrukte toets.
+    if len(key) == 1 and key in LETTERS:
+        key = key.lower()
+    mapping = {
+        "mouse_down": "button5",
+        "mouse_up": "button4",
+        "mouse:272": "button1",
+        "mouse:273": "button3",
+        "mouse:274": "button2",
+        "mouse:275": "button8",
+        "mouse:276": "button9",
+        "Page_Up": "Prior",
+        "Page_Down": "Next",
+    }
+    return mapping.get(key, key)
+
+
+def hyprland_key(item: dict) -> str:
+    key = item["key"]
+    mapping = {
+        "Left": "left",
+        "Right": "right",
+        "Up": "up",
+        "Down": "down",
+        "Tab": "TAB",
+        "Tab": "TAB",
+        "button1": "mouse:272",
+        "button2": "mouse:274",
+        "button3": "mouse:273",
+        "button4": "mouse_up",
+        "button5": "mouse_down",
+        "button8": "mouse:275",
+        "button9": "mouse:276",
+    }
+    return mapping.get(key, key)
+
+
+def lxqt_key(item: dict) -> str:
+    key = item["key"]
+    mapping = {
+        "BackSpace": "Backspace",
+        "Page_Up": "PgUp",
+        "Page_Down": "PgDown",
+        "Insert": "Ins",
+        "Delete": "Del",
+        "grave": "`",
+        "minus": "-",
+        "equal": "=",
+        "bracketleft": "[",
+        "bracketright": "]",
+        "backslash": "\\",
+        "semicolon": ";",
+        "apostrophe": "'",
+        "comma": ",",
+        "period": ".",
+        "slash": "/",
+    }
+    return mapping.get(key, key)
+
+
+def combo_for(item: dict, target: str) -> str:
+    if target == "bspwm":
+        mods = [{"super": "super", "ctrl": "ctrl", "alt": "alt", "shift": "shift"}[mod]
+                for mod in item["mods"]]
+        key = bspwm_key(item)
+        return " + ".join(mods + [key])
+    if target == "hyprland":
+        mods = [{"super": "SUPER", "ctrl": "CTRL", "alt": "ALT", "shift": "SHIFT"}[mod]
+                for mod in item["mods"]]
+        key = hyprland_key(item)
+        return " + ".join(mods + [key])
+    mods = [{"super": "Meta", "ctrl": "Control", "alt": "Alt", "shift": "Shift"}[mod]
+            for mod in item["mods"]]
+    key = lxqt_key(item)
+    return "+".join(mods + [key])
+
+
+def bspwm_command(item: dict) -> str:
+    action = item["action"]
+    if action == "exec":
+        return item["command"]
+    if action == "window.close":
+        return "bspc node -c"
+    if action == "window.float":
+        return "bspc node -t '~floating'"
+    if action == "window.fullscreen":
+        return "bspc node -t '~fullscreen'"
+    if action == "window.pseudo":
+        return "bspc node -t '~pseudo_tiled'"
+    if action == "window.pin":
+        return "bspc node -t '~sticky'"
+    if action == "window.split":
+        return "bspc node -f @brother"
+    if action == "window.focus-under-pointer":
+        return "bspc node -f @underpointer"
+    if action in ("focus.left", "focus.right", "focus.up", "focus.down"):
+        direction = {"focus.left": "west", "focus.right": "east",
+                     "focus.up": "north", "focus.down": "south"}[action]
+        return f"bspc node -f {direction}"
+    if action in ("window.move.left", "window.move.right", "window.move.up", "window.move.down"):
+        direction = {"window.move.left": "west", "window.move.right": "east",
+                     "window.move.up": "north", "window.move.down": "south"}[action]
+        return f"bspc node -m {direction}"
+    if action == "workspace.focus":
+        return f"bspc desktop -f '^{int(item['arg'])}'"
+    if action == "workspace.move":
+        return f"bspc node -d '^{int(item['arg'])}'"
+    if action == "workspace.prev":
+        return "bspc desktop -f prev.local"
+    if action == "workspace.next":
+        return "bspc desktop -f next.local"
+    if action == "screenshot":
+        return "maim | xclip -selection clipboard -t image/png"
+    if action == "screenshot.area":
+        return "maim -s | xclip -selection clipboard -t image/png"
+    if action == "session.lock":
+        return "xset s activate"
+    if action == "wm.reload":
+        return "bspc wm -r"
+    if action == "audio.raise":
+        return "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"
+    if action == "audio.lower":
+        return "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+    if action == "audio.mute":
+        return "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    if action == "audio.mic-mute":
+        return "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
+    raise KeybindError(
+        f"Actie '{action}' wordt niet ondersteund door BSPWM."
+    )
+
+
+def lua_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def hyprland_expression(item: dict) -> str:
+    action = item["action"]
+    if action == "exec":
+        return f"hl.dsp.exec_cmd({lua_string(item['command'])})"
+    simple = {
+        "window.close": "hl.dsp.window.close()",
+        "window.float": 'hl.dsp.window.float({ action = "toggle" })',
+        "window.fullscreen": "hl.dsp.window.fullscreen()",
+        "window.pseudo": "hl.dsp.window.pseudo()",
+        "window.pin": "hl.dsp.window.pin()",
+        "window.split": 'hl.dsp.layout("togglesplit")',
+        "window.drag": "hl.dsp.window.drag()",
+        "window.resize": "hl.dsp.window.resize()",
+        "workspace.special": 'hl.dsp.workspace.toggle_special("magic")',
+        "workspace.special.move": 'hl.dsp.window.move({ workspace = "special:magic" })',
+        "wm.reload": "hl.dsp.reload_config()",
+    }
+    if action in simple:
+        return simple[action]
+    if action in ("focus.left", "focus.right", "focus.up", "focus.down"):
+        direction = action.split(".", 1)[1]
+        return f'hl.dsp.focus({{ direction = "{direction}" }})'
+    if action in ("window.move.left", "window.move.right", "window.move.up", "window.move.down"):
+        direction = action.rsplit(".", 1)[1]
+        return f'hl.dsp.window.move({{ direction = "{direction}" }})'
+    if action == "workspace.focus":
+        return f"hl.dsp.focus({{ workspace = {int(item['arg'])} }})"
+    if action == "workspace.move":
+        return f"hl.dsp.window.move({{ workspace = {int(item['arg'])} }})"
+    if action == "workspace.prev":
+        return 'hl.dsp.focus({ workspace = "e-1" })'
+    if action == "workspace.next":
+        return 'hl.dsp.focus({ workspace = "e+1" })'
+    if action == "screenshot":
+        return 'hl.dsp.exec_cmd("grim - | wl-copy")'
+    if action == "screenshot.area":
+        return 'hl.dsp.exec_cmd([[grim -g "$(slurp)" - | wl-copy]])'
+    if action == "session.lock":
+        return 'hl.dsp.exec_cmd("pidof hyprlock >/dev/null || hyprlock")'
+    if action == "audio.raise":
+        return 'hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+")'
+    if action == "audio.lower":
+        return 'hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-")'
+    if action == "audio.mute":
+        return 'hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")'
+    if action == "audio.mic-mute":
+        return 'hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle")'
+    if action == "clipboard.history":
+        return 'hl.dsp.exec_cmd("simter-rofi clipboard")'
+    raise KeybindError(f"Actie '{action}' wordt niet ondersteund door Hyprland.")
+
+
+def hyprland_options(item: dict) -> list[str]:
+    options = []
+    if item["action"] in ("audio.raise", "audio.lower", "audio.mute", "audio.mic-mute"):
+        options.extend(["locked = true", "repeating = true"])
+    if item["key"] in {
+        "button1", "button2", "button3", "button8", "button9",
+        "mouse:272", "mouse:273", "mouse:274", "mouse:275", "mouse:276",
+    }:
+        options.append("mouse = true")
+    return options
+
+
+def generated_bspwm(items: list[dict]) -> str:
+    lines = [
+        "# Gegenereerd door Simterlinux (simter-keybinds). Niet handmatig aanpassen.",
+        "# Bron: ~/.config/simterlinux/keybinds.json of de standaardwaarden.",
+        "# Bewerk via de balk: Instellingen → Sneltoetsen.",
+        "",
+    ]
+    for item in items:
+        if not item["enabled"] or "bspwm" not in item["targets"]:
+            continue
+        try:
+            command = bspwm_command(item)
+        except KeybindError as error:
+            log(f"BSPWM overgeslagen: {item['label']}: {error}")
+            continue
+        lines.append(f"# {item['label']}")
+        lines.append(combo_for(item, "bspwm"))
+        lines.append("    " + command)
+        lines.append("")
+    return "\n".join(lines)
+
+
+def generated_hyprland(items: list[dict]) -> str:
+    lines = [
+        "-- Gegenereerd door Simterlinux (simter-keybinds). Niet handmatig aanpassen.",
+        "-- Bron: ~/.config/simterlinux/keybinds.json of de standaardwaarden.",
+        "-- Bewerk via de balk: Instellingen → Sneltoetsen.",
+        "",
+    ]
+    for item in items:
+        if not item["enabled"] or "hyprland" not in item["targets"]:
+            continue
+        try:
+            expression = hyprland_expression(item)
+        except KeybindError as error:
+            log(f"Hyprland overgeslagen: {item['label']}: {error}")
+            continue
+        options = hyprland_options(item)
+        suffix = ""
+        if options:
+            suffix = ", { " + ", ".join(options) + " }"
+        lines.append(f"-- {item['label']}")
+        lines.append(
+            f'hl.bind("{combo_for(item, "hyprland")}", {expression}{suffix})'
+        )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def validate_all(items: list[dict]) -> None:
+    identifiers = set()
+    for item in items:
+        if item["id"] in identifiers:
+            raise KeybindError(f"Dubbel id in de sneltoetsenlijst: {item['id']}.")
+        identifiers.add(item["id"])
+
+    for target in TARGETS:
+        seen: dict[tuple[tuple[str, ...], str], dict] = {}
+        for item in items:
+            if not item["enabled"] or target not in item["targets"]:
+                continue
+            combo = (tuple(item["mods"]), item["key"])
+            previous = seen.get(combo)
+            if previous is not None:
+                raise KeybindError(
+                    f"{display_combo(item)} is dubbel voor {TARGET_LABELS[target]}: "
+                    f"'{previous['label']}' en '{item['label']}'."
+                )
+            seen[combo] = item
+
+    # LXQt-systeemacties staan niet in ons bestand; ze mogen niet overschreven
+    # worden door een eigen Simterlinux-sneltoets.
+    for native in read_lxqt_native(lxqt_path()):
+        if not native["enabled"]:
+            continue
+        combo = (tuple(native["mods"]), native["key"])
+        for item in items:
+            if not item["enabled"] or "lxqt" not in item["targets"]:
+                continue
+            if (tuple(item["mods"]), item["key"]) == combo:
+                raise KeybindError(
+                    f"{display_combo(item)} is al in gebruik door LXQt: "
+                    f"'{native['label']}'."
+                )
+
+
+def split_lxqt_sections(text: str) -> tuple[list[str], list[tuple[str, list[str]]]]:
+    preamble: list[str] = []
+    sections: list[tuple[str, list[str]]] = []
+    current_header: str | None = None
+    current_lines: list[str] = []
+
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if current_header is None:
+                preamble = current_lines
+            else:
+                sections.append((current_header, current_lines))
+            current_header = stripped
+            current_lines = [line]
+        else:
+            current_lines.append(line)
+
+    if current_header is None:
+        preamble = current_lines
+    else:
+        sections.append((current_header, current_lines))
+    return preamble, sections
+
+
+def section_options(lines: list[str]) -> dict[str, str]:
+    options: dict[str, str] = {}
+    for line in lines[1:]:
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        options[key.strip()] = value.strip()
+    return options
+
+
+def is_managed_section(lines: list[str]) -> bool:
+    comment = section_options(lines).get("Comment", "")
+    if comment.startswith(LXQT_MARKER):
+        return True
+    if lines:
+        match = re.search(r"\.([0-9]+)\]$", lines[0].strip())
+        if match:
+            # Onze secties gebruiken een hoge, deterministische id. Zo blijven
+            # ze herkenbaar als een gebruiker de Comment heeft aangepast.
+            return int(match.group(1)) >= 100_000
+    return False
+
+
+def parse_lxqt_shortcut(header: str) -> tuple[list[str], str]:
+    inner = header.strip().strip("[]")
+    inner = re.sub(r"\.[0-9]+$", "", inner)
+    decoded = unquote(inner)
+    parts = decoded.split("+")
+    if not parts:
+        raise KeybindError("Lege LXQt-sneltoets.")
+    mods = normalise_mods(parts[:-1])
+    try:
+        key = normalise_key(parts[-1])
+    except KeybindError:
+        # LXQt kan meer toetsen bevatten dan de editor aanbiedt. Voor het
+        # overzicht bewaren we de naam zoals LXQt hem schrijft.
+        key = parts[-1].strip()
+    return mods, key
+
+
+def read_lxqt_native(path: Path) -> list[dict]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+
+    _, sections = split_lxqt_sections(text)
+    native: list[dict] = []
+    for index, (header, lines) in enumerate(sections):
+        if header.lower() == "[general]" or is_managed_section(lines):
+            continue
+        options = section_options(lines)
+        try:
+            mods, key = parse_lxqt_shortcut(header)
+        except KeybindError:
+            continue
+        enabled = options.get("Enabled", "true").lower() != "false"
+        label = options.get("Comment") or header.strip("[]")
+        command = options.get("Exec", "")
+        path_action = options.get("path", "")
+        detail = command if command else path_action
+        native.append(
+            {
+                "id": f"lxqt-native-{index}",
+                "label": label,
+                "category": LXQT_CATEGORY,
+                "mods": mods,
+                "key": key,
+                "action": "lxqt",
+                "command": command,
+                "path": path_action,
+                "targets": ["lxqt"],
+                "enabled": enabled,
+                "builtin": False,
+                "custom": False,
+                "native": True,
+                "display": display_combo({"mods": mods, "key": key}),
+                "description": self_description(command, path_action),
+            }
+        )
+    return native
+
+
+def self_description(command: str, path: str) -> str:
+    if command:
+        return f"LXQt-opdracht: {command}"
+    if path:
+        return f"LXQt-systeemactie: {path}"
+    return "LXQt-sneltoets"
+
+
+def lxqt_section_id(item: dict) -> int:
+    return 100_000 + (zlib.crc32(item["id"].encode("utf-8")) % 900_000_000)
+
+
+def lxqt_section(item: dict) -> str:
+    shortcut = combo_for(item, "lxqt")
+    encoded = quote(shortcut, safe="")
+    command = f"{shlex.quote(str(runner_path()))} --run {item['id']}"
+    return (
+        f"[{encoded}.{lxqt_section_id(item)}]\n"
+        f"Comment={LXQT_MARKER} {item['label']}\n"
+        f"Enabled=true\n"
+        f"Exec={command}\n"
+    )
+
+
+def write_lxqt(items: list[dict], dry_run: bool = False) -> tuple[int, str]:
+    """Herschrijf alleen de door Simterlinux beheerde secties.
+
+    Alle bestaande LXQt-sneltoetsen en commentaren blijven byte-for-byte
+    staan; alleen secties met Comment=Simterlinux: worden vervangen.
+    """
+    path = lxqt_path()
+    managed = managed_lxqt_items(items)
+    try:
+        original = path.read_text(encoding="utf-8")
+    except OSError:
+        original = ""
+
+    preamble, sections = split_lxqt_sections(original) if original else ([], [])
+    kept = [section for section in sections if not is_managed_section(section[1])]
+    removed = len(sections) - len(kept)
+
+    if not original and not managed:
+        return 0, "LXQt: niets te wijzigen"
+
+    if not original:
+        preamble = ["[General]\n", "MultipleActionsBehaviour=first\n", "\n"]
+
+    content = "".join(preamble)
+    for _, lines in kept:
+        content += "".join(lines)
+
+    # Normaliseer alleen als we zelf iets toevoegen of verwijderen. Een
+    # ongemoeide LXQt-config blijft anders byte-for-byte gelijk.
+    if managed or removed:
+        content = content.rstrip("\n") + "\n"
+    if managed:
+        if content:
+            content += "\n"
+        for item in managed:
+            content += lxqt_section(item)
+
+    if content == original:
+        return len(managed), f"LXQt: {len(managed)} Simterlinux-sneltoetsen"
+
+    if dry_run:
+        return len(managed), f"LXQt: {len(managed)} secties (dry-run)"
+
+    try:
+        if original:
+            KEYBINDS_DIR.mkdir(parents=True, exist_ok=True)
+            backup = KEYBINDS_DIR / "lxqt-globalkeyshortcuts.conf.bak"
+            if not backup.exists():
+                shutil.copy2(path, backup)
+        atomic_write(path, content, 0o644)
+    except OSError as error:
+        raise KeybindError(f"Kon LXQt-sneltoetsen niet schrijven: {error}") from error
+
+    log(f"LXQt: {removed} oude en {len(managed)} nieuwe beheerde secties")
+    return len(managed), f"LXQt: {len(managed)} eigen sneltoetsen"
+
+
+def gdbus_call(method: str, *arguments: str, timeout: int = 4) -> subprocess.CompletedProcess:
+    command = [
+        "gdbus", "call", "--session",
+        "--dest", "org.lxqt.global_key_shortcuts",
+        "--object-path", "/daemon",
+        "--method", f"org.lxqt.global_key_shortcuts.daemon.{method}",
+        *arguments,
+    ]
+    return run(command, timeout=timeout)
+
+
+def parse_gvariant_actions(text: str) -> dict[int, tuple]:
+    value = text.strip()
+    if not value.startswith("({") or not value.endswith("},)"):
+        raise ValueError("onverwacht gdbus-antwoord")
+    body = value[2:-3].strip()
+    body = body.replace("uint64 ", "")
+    body = re.sub(r"\btrue\b", "True", body)
+    body = re.sub(r"\bfalse\b", "False", body)
+    parsed = ast.literal_eval("{" + body + "}")
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def live_lxqt(items: list[dict]) -> str:
+    if not shutil.which("gdbus"):
+        return "LXQt: gdbus ontbreekt"
+    probe = gdbus_call("getAllActions", timeout=2)
+    if probe.returncode != 0:
+        return "LXQt: niet actief"
+
+    try:
+        actions = parse_gvariant_actions(probe.stdout)
+    except (ValueError, SyntaxError) as error:
+        log(f"LXQt-acties niet leesbaar: {error}")
+        return "LXQt: acties niet leesbaar"
+
+    failures = 0
+    for action_id, info in actions.items():
+        description = info[1] if isinstance(info, tuple) and len(info) > 1 else ""
+        if isinstance(description, str) and description.startswith(LXQT_MARKER):
+            result = gdbus_call("removeAction", str(action_id))
+            if result.returncode != 0:
+                failures += 1
+
+    added = 0
+    for item in managed_lxqt_items(items):
+        shortcut = combo_for(item, "lxqt")
+        arguments = json.dumps(["--run", item["id"]])
+        result = gdbus_call(
+            "addCommandAction",
+            shortcut,
+            str(runner_path()),
+            arguments,
+            f"{LXQT_MARKER} {item['label']}",
+        )
+        if result.returncode != 0 or "uint64 0" in result.stdout:
+            failures += 1
+            log(f"LXQt D-Bus toevoegen mislukt: {shortcut}: {result.stderr.strip()}")
+        else:
+            added += 1
+
+    if failures:
+        return f"LXQt: {added} live, {failures} mislukt"
+    return f"LXQt: {added} live bijgewerkt"
+
+
+def running_sxhkd() -> list[tuple[int, str]]:
+    result: list[tuple[int, str]] = []
+    try:
+        pids = [entry.name for entry in Path("/proc").iterdir() if entry.name.isdigit()]
+    except OSError:
+        return result
+    for pid in pids:
+        try:
+            raw = (Path("/proc") / pid / "cmdline").read_bytes()
+        except OSError:
+            continue
+        parts = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+        if not parts or Path(parts[0]).name != "sxhkd":
+            continue
+        config = ""
+        for index, part in enumerate(parts):
+            if part == "-c" and index + 1 < len(parts):
+                config = parts[index + 1]
+                break
+        result.append((int(pid), config))
+    return result
+
+
+def live_bspwm(paths: dict) -> str:
+    if not shutil.which("bspc") or not shutil.which("sxhkd"):
+        return "BSPWM: niet geïnstalleerd"
+    if run(["bspc", "query", "-D"]).returncode != 0:
+        return "BSPWM: niet actief"
+
+    # Het bewerkvenster van de editor is een gewoon FloatingWindow. Zorg dat
+    # de bijbehorende zwevende regel ook in een al draaiende BSPWM-sessie
+    # bestaat; bspwmrc doet hetzelfde bij de volgende login.
+    rule_name = "*:*:Simterlinux-sneltoets"
+    rules = run(["bspc", "rule", "-l"])
+    if rules.returncode == 0 and rule_name not in rules.stdout:
+        run(["bspc", "rule", "-a", rule_name, "state=floating", "center=on"])
+
+    desired = str(paths["bspwmFile"])
+    fallback = str(paths["bspwmFallback"])
+    instances = running_sxhkd()
+    foreign = False
+
+    for pid, config in instances:
+        if config == desired:
+            try:
+                os.kill(pid, signal.SIGUSR1)
+                return "BSPWM: sxhkd herladen"
+            except OSError as error:
+                log(f"SIGUSR1 naar sxhkd {pid} mislukt: {error}")
+        elif config == fallback:
+            try:
+                os.kill(pid, signal.SIGTERM)
+                for _ in range(20):
+                    if not Path(f"/proc/{pid}").exists():
+                        break
+                    time.sleep(0.05)
+            except OSError as error:
+                log(f"sxhkd {pid} stoppen mislukt: {error}")
+        else:
+            foreign = True
+
+    if foreign:
+        return "BSPWM: sxhkd draait met eigen config"
+
+    try:
+        subprocess.Popen(
+            [shutil.which("sxhkd"), "-c", desired],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError as error:
+        log(f"sxhkd starten mislukt: {error}")
+        return "BSPWM: sxhkd starten mislukt"
+    return "BSPWM: sxhkd gestart"
+
+
+def live_hyprland() -> str:
+    if not shutil.which("hyprctl"):
+        return "Hyprland: niet geïnstalleerd"
+    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return "Hyprland: niet actief"
+    result = run(["hyprctl", "reload"], timeout=8)
+    if result.returncode != 0:
+        log(f"hyprctl reload mislukt: {result.stderr.strip()}")
+        return "Hyprland: herladen mislukt"
+    return "Hyprland: herladen"
+
+
+def config_paths() -> dict:
+    hypr = resolve_config_dir("hypr", "hyprland.lua", "SIMTER_HYPR_CONFIG")
+    bspwm = resolve_config_dir("bspwm", "bspwmrc", "SIMTER_BSPWM_CONFIG")
+    return {
+        "keybinds": str(keybinds_path()),
+        "hypr": str(hypr),
+        "hyprFile": str(hypr / "generated" / "keybinds.lua"),
+        "bspwm": str(bspwm),
+        "bspwmFile": str(bspwm / "generated" / "sxhkdrc"),
+        "bspwmFallback": str(bspwm / "sxhkdrc"),
+        "lxqt": str(lxqt_path()),
+        "script": str(Path(__file__).resolve()),
+    }
+
+
+def write_generated(items: list[dict], dry_run: bool = False) -> dict:
+    paths = config_paths()
+    files = {
+        Path(paths["hyprFile"]): generated_hyprland(items),
+        Path(paths["bspwmFile"]): generated_bspwm(items),
+    }
+
+    if dry_run:
+        for path, content in files.items():
+            print(f"=== {path} ===")
+            print(content, end="")
+        print("=== LXQt ===")
+        print(f"{len(managed_lxqt_items(items))} beheerde sneltoetsen")
+        return paths
+
+    try:
+        for path, content in files.items():
+            atomic_write(path, content)
+    except OSError as error:
+        raise KeybindError(f"Kon sneltoetsconfig niet schrijven: {error}") from error
+
+    write_lxqt(items)
+    log("geschreven: " + ", ".join(str(path) for path in files))
+    return paths
+
+
+def apply_live(paths: dict) -> str:
+    parts = [live_hyprland(), live_bspwm(paths), live_lxqt(load_state())]
+    return " · ".join(part for part in parts if part)
+
+
+def count_items(items: list[dict], native: list[dict]) -> dict:
+    return {
+        "total": len(items) + len(native),
+        "managed": len(items),
+        "native": len(native),
+        **{
+            target: sum(1 for item in items if target in item["targets"])
+            + sum(1 for item in native if target in item["targets"])
+            for target in TARGETS
+        },
+    }
+
+
+def json_overview(items: list[dict], native: list[dict], status: str = "") -> dict:
+    def public(item: dict) -> dict:
+        result = dict(item)
+        result["display"] = display_combo(item)
+        if not result.get("description"):
+            result["description"] = describe_item(item)
+        return result
+
+    paths = config_paths()
+    counts = count_items(items, native)
+    if not status:
+        status = (
+            f"{counts['managed']} beheersbare sneltoetsen · "
+            f"{counts['native']} LXQt-systeemsneltoetsen"
+        )
+    return {
+        "ok": True,
+        "version": 1,
+        "shortcuts": [public(item) for item in items]
+        + [public(item) for item in native],
+        "counts": counts,
+        "status": status,
+        "paths": paths,
+    }
+
+
+def save_payload(payload: str) -> list[dict]:
+    try:
+        parsed = json.loads(payload)
+    except ValueError as error:
+        raise KeybindError(f"Ongeldige JSON: {error}") from error
+
+    raw_items = parsed.get("shortcuts") if isinstance(parsed, dict) else parsed
+    if not isinstance(raw_items, list):
+        raise KeybindError("De beheerliste ontbreekt.")
+
+    items: list[dict] = []
+    for raw_item in raw_items:
+        if not isinstance(raw_item, dict) or raw_item.get("native"):
+            continue
+        item_id = str(raw_item.get("id") or "")
+        default = DEFAULT_BY_ID.get(item_id)
+        items.append(validate_item(raw_item, default))
+
+    # Vul standaards aan die de widget niet heeft meegestuurd (bijvoorbeeld na
+    # een update van Simterlinux), zodat nieuwe standaards niet verdwijnen.
+    present = {item["id"] for item in items}
+    for default in DEFAULTS:
+        if default["id"] not in present:
+            items.append(validate_item(dict(default), default))
+
+    validate_all(items)
+    return items
+
+
+def write_state(items: list[dict]) -> None:
+    payload = {
+        "version": 1,
+        "updatedAt": datetime.now().isoformat(timespec="seconds"),
+        "shortcuts": items,
+    }
+    atomic_write(keybinds_path(), json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
+def reset_state() -> None:
+    path = keybinds_path()
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        raise KeybindError(f"Kon keybinds.json niet verwijderen: {error}") from error
+
+
+def output_success(items: list[dict], native: list[dict], status: str) -> None:
+    print(json.dumps(json_overview(items, native, status), ensure_ascii=False))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Simterlinux sneltoetsen beheren")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--json", action="store_true", help="overzicht als JSON")
+    group.add_argument("--save", metavar="JSON", help="beheerliste opslaan")
+    group.add_argument("--reset", action="store_true", help="standaardwaarden herstellen")
+    group.add_argument("--write", action="store_true", help="configs genereren")
+    group.add_argument("--dry-run", action="store_true", help="tonen, niets schrijven")
+    group.add_argument("--paths", action="store_true", help="paden als JSON")
+    group.add_argument("--run", metavar="ID", help="commando van een sneltoets uitvoeren")
+    group.add_argument("--clean-lxqt", action="store_true", help="Simter-LXQt-acties verwijderen")
+    parser.add_argument("--no-live", action="store_true", help="niet live herladen")
+
+    args = parser.parse_args()
+    dry_run = args.dry_run
+    paths = config_paths()
+
+    try:
+        if args.paths:
+            print(json.dumps(paths, indent=2))
+            return 0
+
+        if args.run:
+            items = load_state()
+            found = next((item for item in items if item["id"] == args.run), None)
+            if found is None or found["action"] != "exec":
+                print(f"Onbekende uitvoerbare sneltoets: {args.run}", file=sys.stderr)
+                return 1
+            os.execv("/bin/sh", ["sh", "-c", found["command"]])
+            return 1
+
+        if args.save:
+            items = save_payload(args.save)
+            write_state(items)
+            paths = write_generated(items)
+            status = "Sneltoetsen opgeslagen"
+            if not args.no_live and not dry_run:
+                live = apply_live(paths)
+                if live:
+                    status += " · " + live
+            output_success(load_state(), read_lxqt_native(lxqt_path()), status)
+            return 0
+
+        if args.reset:
+            reset_state()
+            items = load_state()
+            paths = write_generated(items)
+            status = "Standaardwaarden hersteld"
+            if not args.no_live and not dry_run:
+                live = apply_live(paths)
+                if live:
+                    status += " · " + live
+            output_success(items, read_lxqt_native(lxqt_path()), status)
+            return 0
+
+        if args.clean_lxqt:
+            # Alleen onze eigen markering verwijderen; LXQt-systeemacties
+            # blijven ongewijzigd.
+            items = [item for item in load_state() if "lxqt" not in item["targets"]]
+            write_lxqt(items)
+            if not args.no_live:
+                live_lxqt(items)
+            print("Simterlinux-sneltoetsen uit LXQt verwijderd")
+            return 0
+
+        if args.write or args.dry_run:
+            items = load_state()
+            validate_all(items)
+            if dry_run:
+                paths = write_generated(items, dry_run=True)
+                return 0
+            paths = write_generated(items)
+            print(f"Hyprland: {paths['hyprFile']}")
+            print(f"BSPWM: {paths['bspwmFile']}")
+            if not args.no_live:
+                print(apply_live(paths))
+            return 0
+
+        items = load_state()
+        output_success(items, read_lxqt_native(lxqt_path()), "")
+        return 0
+    except KeybindError as error:
+        print(str(error), file=sys.stderr)
+        log(f"fout: {error}")
+        return 1
+    except OSError as error:
+        print(f"Bestandsfout: {error}", file=sys.stderr)
+        log(f"bestandsfout: {error}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

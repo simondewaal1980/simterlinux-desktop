@@ -24,3 +24,6 @@ backup*/
 # Gegenereerde runtime-config (wordt door de instellingenwidget geschreven)
 config/hypr/generated/
 config/bspwm/generated/
+config/gtk-3.0/generated/
+config/gtk-4.0/generated/
+config/rofi/generated/

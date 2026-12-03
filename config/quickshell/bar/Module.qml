@@ -18,8 +18,14 @@ Item {
 
     signal clicked()
 
+    // Alle balkitems houden dezelfde hoogte als een icoonknop
+    // (iconSize + 2 × spacing). Zonder dit minimum zijn tekstmodules zoals
+    // weer/volume maar net zo hoog als hun tekst en staan hun iconen hoger
+    // dan de tray- en instellingenknoppen.
+    readonly property int minimumHeight: Lib.Theme.iconSize + Lib.Theme.spacing * 2
+
     implicitWidth: contentHolder.implicitWidth + padding * 2
-    implicitHeight: contentHolder.implicitHeight
+    implicitHeight: Math.max(contentHolder.implicitHeight, minimumHeight)
 
     Rectangle {
         id: background

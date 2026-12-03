@@ -1,0 +1,1624 @@
+#!/usr/bin/env python3
+"""simter-theme — donker GTK-, Qt- en Rofi-thema uit palette.json.
+
+Leest ~/.config/simterlinux/palette.json (hetzelfde palet als de
+Quickshell-balk) en schrijft:
+
+  <gtk3-config>/generated/simterlinux.css
+  <gtk4-config>/generated/simterlinux.css
+  <rofi-config>/generated/simter.rasi
+
+Qt krijgt geen eigen kleurenbestand: de Simterlinux-sessies zetten
+QT_QPA_PLATFORMTHEME=gtk3 en QT_STYLE_OVERRIDE=Fusion. Daardoor leest Qt
+dezelfde GTK-kleuren en gebruikt het een voorspelbare Fusion-widgetstijl.
+Rofi leest het gegenereerde rasi-thema via config/rofi/config.rasi.
+Zo hebben de balk, GTK-apps, Qt-apps en de Rofi-menu's één palet.
+
+Gebruik:
+  simter-theme                 # schrijven
+  simter-theme --dry-run       # tonen, niets schrijven
+  simter-theme --paths         # paden als JSON
+  simter-theme --quiet         # geen succesmelding
+
+Omgevingsvariabelen:
+  SIMTER_PALETTE        pad naar palette.json
+  SIMTER_GTK3_CONFIG    GTK3-configmap (anders ~/.config/gtk-3.0 of repo)
+  SIMTER_GTK4_CONFIG    GTK4-configmap (anders ~/.config/gtk-4.0 of repo)
+  SIMTER_ROFI_CONFIG    Rofi-configmap (anders ~/.config/rofi of repo)
+  XDG_CONFIG_HOME       basis voor ~/.config
+  XDG_STATE_HOME        basis voor het logbestand
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "simterlinux"
+LOG_PATH = STATE_DIR / "theme.log"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+FALLBACK = {
+    "background": "#08141a",
+    "surface": "#0e1d26",
+    "surfaceAlt": "#142833",
+    "border": "#1e3440",
+    "text": "#e6eef2",
+    "textMuted": "#8fa3ad",
+    "accent": "#3c8ce6",
+    "accentMuted": "#2b6db3",
+    "onAccent": "#ffffff",
+    "danger": "#e05a5a",
+    "warning": "#e0a83c",
+    "success": "#4caf7d",
+}
+
+
+def log(message: str) -> None:
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        with LOG_PATH.open("a", encoding="utf-8") as handle:
+            handle.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {message}\n")
+    except OSError:
+        pass
+
+
+def read_json(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def palette_path() -> Path:
+    override = os.environ.get("SIMTER_PALETTE", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return CONFIG_HOME / "simterlinux" / "palette.json"
+
+
+def colour(value, default: str) -> str:
+    """Qt schrijft #rrggbb (soms #aarrggbb); geef altijd #rrggbb terug."""
+    if isinstance(value, str):
+        match = re.fullmatch(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})", value.strip())
+        if match:
+            digits = match.group(1).lower()
+            return "#" + (digits[2:] if len(digits) == 8 else digits)
+    return default
+
+
+def load_palette() -> dict:
+    raw = read_json(palette_path())
+    return {key: colour(raw.get(key), value) for key, value in FALLBACK.items()}
+
+
+def rgb(value: str) -> tuple[int, int, int]:
+    value = value.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def hex_colour(red: float, green: float, blue: float) -> str:
+    return "#{:02x}{:02x}{:02x}".format(
+        max(0, min(255, round(red))),
+        max(0, min(255, round(green))),
+        max(0, min(255, round(blue))),
+    )
+
+
+def mix(first: str, second: str, amount: float) -> str:
+    """Meng twee kleuren; amount 0 = first, 1 = second."""
+    amount = max(0.0, min(1.0, amount))
+    a = rgb(first)
+    b = rgb(second)
+    return hex_colour(
+        a[0] + (b[0] - a[0]) * amount,
+        a[1] + (b[1] - a[1]) * amount,
+        a[2] + (b[2] - a[2]) * amount,
+    )
+
+
+def rgba(value: str, alpha: float) -> str:
+    red, green, blue = rgb(value)
+    return "rgba({}, {}, {}, {:.2f})".format(red, green, blue, alpha)
+
+
+def derive(palette: dict) -> dict:
+    # Afgeleide tinten. De waarden zijn bewust dicht bij elkaar: hover en
+    # active mogen nooit als een ander thema voelen.
+    values = dict(palette)
+    values["headerbar"] = mix(palette["background"], palette["surface"], 0.65)
+    values["hover"] = mix(palette["surfaceAlt"], palette["text"], 0.08)
+    values["active"] = mix(palette["surfaceAlt"], palette["text"], 0.15)
+    values["borderHover"] = mix(palette["border"], palette["text"], 0.14)
+    values["borderMuted"] = mix(palette["border"], palette["background"], 0.55)
+    values["disabled"] = mix(palette["textMuted"], palette["background"], 0.48)
+    values["menu"] = mix(palette["surface"], palette["background"], 0.25)
+    values["tooltip"] = mix(palette["surfaceAlt"], palette["background"], 0.15)
+    # Rofi werkt met losse rgba-kleuren voor de geselecteerde rij; zo blijft
+    # het accent zichtbaar zonder dat de rij een tweede thema wordt.
+    values["rofiSelected"] = rgba(palette["accent"], 0.20)
+    values["rofiSelectedUrgent"] = rgba(palette["danger"], 0.22)
+    values["rofiScroll"] = rgba(palette["accentMuted"], 0.78)
+    return values
+
+
+def color_definitions(values: dict) -> str:
+    """GTK3-namen plus de namen die Qt's GTK3-platformthema gebruikt.
+
+    Qt leest voor Window/Button/Base bewust insensitive_bg_color en voor
+    invoervelden theme_bg_color. Daardoor krijgt een Qt-venster dezelfde
+    donkere achtergrond als de balk en krijgen invoervelden het verhoogde
+    surface-vlak.
+    """
+    return f"""@define-color theme_bg_color {values['surface']};
+@define-color theme_fg_color {values['text']};
+@define-color theme_base_color {values['surface']};
+@define-color theme_text_color {values['text']};
+@define-color theme_selected_bg_color {values['accent']};
+@define-color theme_selected_fg_color {values['onAccent']};
+@define-color insensitive_bg_color {values['background']};
+@define-color insensitive_fg_color {values['disabled']};
+@define-color insensitive_base_color {values['surface']};
+@define-color theme_unfocused_bg_color {values['surface']};
+@define-color theme_unfocused_fg_color {values['textMuted']};
+@define-color theme_unfocused_base_color {values['surface']};
+@define-color theme_unfocused_text_color {values['textMuted']};
+@define-color theme_unfocused_selected_bg_color {values['accentMuted']};
+@define-color theme_unfocused_selected_fg_color {values['onAccent']};
+@define-color theme_tooltip_bg_color {values['tooltip']};
+@define-color theme_tooltip_fg_color {values['text']};
+@define-color borders {values['border']};
+@define-color unfocused_borders {values['borderMuted']};
+@define-color warning_color {values['warning']};
+@define-color error_color {values['danger']};
+@define-color success_color {values['success']};
+@define-color content_view_bg {values['surface']};
+@define-color text_view_bg {values['surface']};
+@define-color wm_bg {values['background']};
+@define-color wm_fg {values['text']};
+@define-color wm_border {values['border']};
+@define-color wm_title {values['text']};
+@define-color wm_unfocused_title {values['textMuted']};
+@define-color wm_highlight {values['surfaceAlt']};
+@define-color wm_button_bg {values['surfaceAlt']};
+@define-color wm_button_hover_bg {values['hover']};
+@define-color wm_button_active_bg {values['accent']};
+@define-color wm_button_fg {values['text']};
+
+/* Eigen rollen; alle regels hieronder gebruiken alleen deze namen. */
+@define-color simter_background {values['background']};
+@define-color simter_surface {values['surface']};
+@define-color simter_surface_alt {values['surfaceAlt']};
+@define-color simter_headerbar {values['headerbar']};
+@define-color simter_hover {values['hover']};
+@define-color simter_active {values['active']};
+@define-color simter_border {values['border']};
+@define-color simter_border_hover {values['borderHover']};
+@define-color simter_border_muted {values['borderMuted']};
+@define-color simter_text {values['text']};
+@define-color simter_text_muted {values['textMuted']};
+@define-color simter_disabled {values['disabled']};
+@define-color simter_accent {values['accent']};
+@define-color simter_accent_muted {values['accentMuted']};
+@define-color simter_on_accent {values['onAccent']};
+@define-color simter_danger {values['danger']};
+@define-color simter_warning {values['warning']};
+@define-color simter_success {values['success']};
+@define-color simter_menu {values['menu']};
+@define-color simter_tooltip {values['tooltip']};
+"""
+
+
+GTK3_RULES = """/* ---------------------------------------------------------------- basis */
+
+window,
+.background {
+    background-color: @simter_background;
+    color: @simter_text;
+}
+
+window:backdrop,
+.background:backdrop {
+    color: @simter_text_muted;
+}
+
+label,
+.label {
+    color: @simter_text;
+}
+
+label:disabled,
+.label:disabled {
+    color: @simter_disabled;
+}
+
+label.dim-label,
+.dim-label {
+    color: @simter_text_muted;
+}
+
+*:link,
+button.link {
+    color: @simter_accent;
+}
+
+selection {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+/* ------------------------------------------------------------- titelbalk */
+
+headerbar,
+.titlebar,
+.header-bar {
+    background-color: @simter_headerbar;
+    background-image: none;
+    border-bottom: 1px solid @simter_border;
+    box-shadow: none;
+    color: @simter_text;
+    text-shadow: none;
+}
+
+headerbar:backdrop,
+.titlebar:backdrop,
+.header-bar:backdrop {
+    background-color: @simter_background;
+    color: @simter_text_muted;
+}
+
+headerbar .title {
+    color: @simter_text;
+    font-weight: bold;
+}
+
+headerbar .subtitle {
+    color: @simter_text_muted;
+}
+
+/* --------------------------------------------------------------- knoppen */
+
+button,
+.button {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+button:hover,
+.button:hover {
+    background-color: @simter_hover;
+    border-color: @simter_border_hover;
+}
+
+button:active,
+button:checked,
+.button:active {
+    background-color: @simter_active;
+    border-color: @simter_border_hover;
+}
+
+button:checked {
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+button:disabled,
+.button:disabled {
+    background-color: @simter_surface;
+    border-color: @simter_border_muted;
+    color: @simter_disabled;
+}
+
+button.flat {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+button.flat:hover {
+    background-color: @simter_hover;
+    border-color: @simter_border;
+}
+
+button.circular {
+    border-radius: 999px;
+}
+
+/* -------------------------------------------------------- invoervelden */
+
+entry,
+spinbutton,
+.entry {
+    background-image: none;
+    background-color: @simter_surface;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+    box-shadow: none;
+}
+
+entry:hover,
+spinbutton:hover {
+    border-color: @simter_border_hover;
+}
+
+entry:focus,
+spinbutton:focus {
+    border-color: @simter_accent;
+    box-shadow: 0 0 0 2px alpha(@simter_accent, 0.22);
+}
+
+entry:disabled,
+spinbutton:disabled {
+    background-color: @simter_surface;
+    border-color: @simter_border_muted;
+    color: @simter_disabled;
+}
+
+entry selection {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+spinbutton button {
+    border-radius: 0;
+}
+
+/* ------------------------------------------------------------ weergaven */
+
+.view,
+textview,
+textview text,
+iconview,
+treeview.view,
+list,
+list row,
+flowbox,
+flowboxchild,
+gridview {
+    background-color: @simter_surface;
+    color: @simter_text;
+}
+
+.view:hover,
+treeview.view:hover,
+list row:hover,
+iconview:hover,
+flowboxchild:hover {
+    background-color: @simter_hover;
+}
+
+.view:selected,
+treeview.view:selected,
+list row:selected,
+iconview:selected,
+flowboxchild:selected,
+gridview child:selected {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+treeview.view header button {
+    background-color: @simter_surface_alt;
+    color: @simter_text_muted;
+    border-color: @simter_border;
+}
+
+/* ---------------------------------------------------- menu's en popups */
+
+menu,
+.menu,
+.context-menu,
+popover,
+popover.background {
+    background-image: none;
+    background-color: @simter_menu;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+menubar,
+.menubar {
+    background-color: @simter_background;
+    color: @simter_text;
+    border-bottom: 1px solid @simter_border;
+}
+
+menuitem {
+    color: @simter_text;
+}
+
+menuitem:hover,
+menuitem:selected {
+    background-color: @simter_surface_alt;
+    color: @simter_text;
+}
+
+menuitem:disabled {
+    color: @simter_disabled;
+}
+
+/* -------------------------------------------------------------- tabbladen */
+
+notebook > header {
+    background-color: @simter_background;
+    border-color: @simter_border;
+}
+
+notebook > header > tabs > tab {
+    color: @simter_text_muted;
+    border-bottom: 2px solid transparent;
+}
+
+notebook > header > tabs > tab:hover {
+    color: @simter_text;
+}
+
+notebook > header > tabs > tab:checked {
+    color: @simter_text;
+    border-bottom-color: @simter_accent;
+}
+
+/* ------------------------------------------------------------ schuifbalk */
+
+scrollbar {
+    background-color: transparent;
+    border: none;
+}
+
+scrollbar trough {
+    background-color: alpha(@simter_text, 0.05);
+    border-radius: 6px;
+}
+
+scrollbar slider {
+    background-color: alpha(@simter_text_muted, 0.38);
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background-clip: padding-box;
+    min-width: 6px;
+    min-height: 6px;
+}
+
+scrollbar slider:hover {
+    background-color: alpha(@simter_text_muted, 0.58);
+}
+
+scrollbar slider:active {
+    background-color: @simter_accent;
+}
+
+/* ------------------------------------------------------- schakelaars */
+
+switch {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border: 1px solid @simter_border;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+switch:checked {
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+}
+
+switch slider {
+    background-image: none;
+    background-color: @simter_text;
+    border: none;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+switch:checked slider {
+    background-color: @simter_on_accent;
+}
+
+checkbutton check,
+check {
+    background-image: none;
+    background-color: @simter_surface;
+    border: 1px solid @simter_border;
+    border-radius: 4px;
+    box-shadow: none;
+}
+
+checkbutton check:checked,
+check:checked {
+    background-image: none;
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+radiobutton radio,
+radio {
+    background-image: none;
+    background-color: @simter_surface;
+    border: 1px solid @simter_border;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+radiobutton radio:checked,
+radio:checked {
+    background-image: none;
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+/* -------------------------------------------------------- voortgang */
+
+progressbar trough {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+progressbar progress {
+    background-image: none;
+    background-color: @simter_accent;
+    border-radius: 999px;
+}
+
+scale trough {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+scale highlight {
+    background-image: none;
+    background-color: @simter_accent;
+    border-radius: 999px;
+}
+
+scale slider {
+    background-image: none;
+    background-color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+levelbar block.filled {
+    background-image: none;
+    background-color: @simter_accent;
+    border-radius: 4px;
+}
+
+levelbar block.empty {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border-radius: 4px;
+}
+
+/* ---------------------------------------------------------- tooltips */
+
+tooltip,
+tooltip.background {
+    background-color: @simter_tooltip;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 6px;
+}
+
+/* ---------------------------------------------------------- kalender */
+
+calendar {
+    background-color: @simter_surface;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+}
+
+calendar:selected {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+calendar.header {
+    background-color: @simter_surface;
+    color: @simter_text;
+}
+
+calendar.button {
+    color: @simter_text_muted;
+}
+
+calendar.highlight {
+    color: @simter_accent;
+}
+
+/* ---------------------------------------------------------- meldingen */
+
+infobar.info,
+infobar.question {
+    background-color: alpha(@simter_accent, 0.18);
+    border-color: alpha(@simter_accent, 0.45);
+    color: @simter_text;
+}
+
+infobar.warning {
+    background-color: alpha(@simter_warning, 0.16);
+    border-color: alpha(@simter_warning, 0.45);
+    color: @simter_text;
+}
+
+infobar.error {
+    background-color: alpha(@simter_danger, 0.16);
+    border-color: alpha(@simter_danger, 0.45);
+    color: @simter_text;
+}
+
+/* ------------------------------------------------------------- randen */
+
+separator {
+    background-color: @simter_border;
+    min-width: 1px;
+    min-height: 1px;
+}
+
+frame > border,
+.frame {
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+}
+
+paned > separator {
+    background-color: @simter_border;
+}
+
+statusbar {
+    background-color: @simter_background;
+    color: @simter_text_muted;
+}
+
+/* ----------------------------------------------------------- zijbalken */
+
+.sidebar,
+placessidebar,
+filechooser .sidebar {
+    background-color: @simter_surface;
+    color: @simter_text;
+    border-right: 1px solid @simter_border;
+}
+
+placessidebar row:selected,
+.sidebar row:selected {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+/* ----------------------------------------------------------- focus */
+
+button:focus,
+entry:focus,
+spinbutton:focus,
+checkbutton:focus check,
+radiobutton:focus radio,
+switch:focus,
+scale:focus,
+treeview.view:focus,
+list row:focus,
+notebook > header > tabs > tab:focus {
+    outline-color: alpha(@simter_accent, 0.55);
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: -2px;
+}
+
+.rubberband,
+rubberband {
+    background-color: alpha(@simter_accent, 0.22);
+    border: 1px solid @simter_accent;
+}
+"""
+
+
+GTK4_COLOR_NAMES = """/* libadwaita-kleuren; deze namen gebruikt GTK4 in moderne apps. */
+@define-color accent_color {accent};
+@define-color accent_bg_color {accent};
+@define-color accent_fg_color {on_accent};
+@define-color destructive_color {danger};
+@define-color destructive_bg_color {danger};
+@define-color destructive_fg_color #ffffff;
+@define-color success_color {success};
+@define-color success_bg_color {success};
+@define-color success_fg_color #07120c;
+@define-color warning_color {warning};
+@define-color warning_bg_color {warning};
+@define-color warning_fg_color #1b1305;
+@define-color error_color {danger};
+@define-color error_bg_color {danger};
+@define-color error_fg_color #ffffff;
+@define-color window_bg_color {background};
+@define-color window_fg_color {text};
+@define-color view_bg_color {surface};
+@define-color view_fg_color {text};
+@define-color headerbar_bg_color {surface};
+@define-color headerbar_fg_color {text};
+@define-color headerbar_border_color {border};
+@define-color headerbar_backdrop_color {background};
+@define-color headerbar_shade_color {border_muted};
+@define-color card_bg_color {surface};
+@define-color card_fg_color {text};
+@define-color card_shade_color {border_muted};
+@define-color dialog_bg_color {surface};
+@define-color dialog_fg_color {text};
+@define-color popover_bg_color {surface};
+@define-color popover_fg_color {text};
+@define-color popover_shade_color {border_muted};
+@define-color sidebar_bg_color {surface};
+@define-color sidebar_fg_color {text};
+@define-color secondary_sidebar_bg_color {surface};
+@define-color secondary_sidebar_fg_color {text};
+@define-color shade_color {border_muted};
+@define-color scrollbar_outline_color {background};
+@define-color thumbnail_bg_color {surface};
+@define-color thumbnail_fg_color {text};
+"""
+
+
+GTK4_RULES = """/* ---------------------------------------------------------------- basis */
+
+window,
+.background {
+    background-color: @simter_background;
+    color: @simter_text;
+}
+
+window:backdrop,
+.background:backdrop {
+    color: @simter_text_muted;
+}
+
+label,
+.label {
+    color: @simter_text;
+}
+
+label:disabled,
+.label:disabled {
+    color: @simter_disabled;
+}
+
+label.dim-label,
+.dim-label {
+    color: @simter_text_muted;
+}
+
+*:link,
+button.link {
+    color: @simter_accent;
+}
+
+selection {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+/* ------------------------------------------------------------- titelbalk */
+
+headerbar {
+    background-color: @simter_headerbar;
+    background-image: none;
+    border-bottom: 1px solid @simter_border;
+    box-shadow: none;
+    color: @simter_text;
+}
+
+headerbar:backdrop {
+    background-color: @simter_background;
+    color: @simter_text_muted;
+}
+
+headerbar .title {
+    color: @simter_text;
+    font-weight: bold;
+}
+
+headerbar .subtitle {
+    color: @simter_text_muted;
+}
+
+/* --------------------------------------------------------------- knoppen */
+
+button {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+button:hover {
+    background-color: @simter_hover;
+    border-color: @simter_border_hover;
+}
+
+button:active,
+button:checked {
+    background-color: @simter_active;
+    border-color: @simter_border_hover;
+}
+
+button:checked {
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+button:disabled {
+    background-color: @simter_surface;
+    border-color: @simter_border_muted;
+    color: @simter_disabled;
+}
+
+button.flat {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+button.flat:hover {
+    background-color: @simter_hover;
+    border-color: @simter_border;
+}
+
+button.circular {
+    border-radius: 999px;
+}
+
+/* -------------------------------------------------------- invoervelden */
+
+entry,
+spinbutton {
+    background-image: none;
+    background-color: @simter_surface;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+    box-shadow: none;
+}
+
+entry:hover,
+spinbutton:hover {
+    border-color: @simter_border_hover;
+}
+
+entry:focus,
+spinbutton:focus {
+    border-color: @simter_accent;
+    box-shadow: 0 0 0 2px alpha(@simter_accent, 0.22);
+}
+
+entry:disabled,
+spinbutton:disabled {
+    background-color: @simter_surface;
+    border-color: @simter_border_muted;
+    color: @simter_disabled;
+}
+
+entry selection {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+/* ------------------------------------------------------------ weergaven */
+
+.view,
+textview,
+textview > text,
+listview,
+columnview,
+gridview,
+list,
+row {
+    background-color: @simter_surface;
+    color: @simter_text;
+}
+
+.view:hover,
+listview > row:hover,
+columnview > row:hover,
+gridview > child:hover,
+list row:hover {
+    background-color: @simter_hover;
+}
+
+.view:selected,
+listview > row:selected,
+columnview > row:selected,
+gridview > child:selected,
+list row:selected {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+columnview > header > button {
+    background-color: @simter_surface_alt;
+    color: @simter_text_muted;
+    border-color: @simter_border;
+}
+
+/* ---------------------------------------------------- menu's en popups */
+
+popover > contents,
+popover.menu > contents,
+popover.background > contents {
+    background-image: none;
+    background-color: @simter_menu;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+modelbutton {
+    color: @simter_text;
+}
+
+modelbutton:hover {
+    background-color: @simter_surface_alt;
+    color: @simter_text;
+}
+
+modelbutton:disabled {
+    color: @simter_disabled;
+}
+
+/* -------------------------------------------------------------- tabbladen */
+
+notebook > header {
+    background-color: @simter_background;
+    border-color: @simter_border;
+}
+
+notebook > header > tabs > tab {
+    color: @simter_text_muted;
+    border-bottom: 2px solid transparent;
+}
+
+notebook > header > tabs > tab:hover {
+    color: @simter_text;
+}
+
+notebook > header > tabs > tab:checked {
+    color: @simter_text;
+    border-bottom-color: @simter_accent;
+}
+
+/* ------------------------------------------------------------ schuifbalk */
+
+scrollbar {
+    background-color: transparent;
+    border: none;
+}
+
+scrollbar > range > trough {
+    background-color: alpha(@simter_text, 0.05);
+    border-radius: 6px;
+}
+
+scrollbar > range > trough > slider {
+    background-color: alpha(@simter_text_muted, 0.38);
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background-clip: padding-box;
+    min-width: 6px;
+    min-height: 6px;
+}
+
+scrollbar > range > trough > slider:hover {
+    background-color: alpha(@simter_text_muted, 0.58);
+}
+
+scrollbar > range > trough > slider:active {
+    background-color: @simter_accent;
+}
+
+/* ------------------------------------------------------- schakelaars */
+
+switch {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border: 1px solid @simter_border;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+switch:checked {
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+}
+
+switch > slider {
+    background-image: none;
+    background-color: @simter_text;
+    border: none;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+switch:checked > slider {
+    background-color: @simter_on_accent;
+}
+
+checkbutton > check {
+    background-image: none;
+    background-color: @simter_surface;
+    border: 1px solid @simter_border;
+    border-radius: 4px;
+    box-shadow: none;
+}
+
+checkbutton > check:checked {
+    background-image: none;
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+checkbutton > radio {
+    background-image: none;
+    background-color: @simter_surface;
+    border: 1px solid @simter_border;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+checkbutton > radio:checked {
+    background-image: none;
+    background-color: @simter_accent;
+    border-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+/* -------------------------------------------------------- voortgang */
+
+progressbar > trough {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+progressbar > trough > progress {
+    background-image: none;
+    background-color: @simter_accent;
+    border-radius: 999px;
+}
+
+scale > trough {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+scale > trough > highlight {
+    background-image: none;
+    background-color: @simter_accent;
+    border-radius: 999px;
+}
+
+scale > trough > slider {
+    background-image: none;
+    background-color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 999px;
+    box-shadow: none;
+}
+
+levelbar > trough > block.filled {
+    background-image: none;
+    background-color: @simter_accent;
+    border-radius: 4px;
+}
+
+levelbar > trough > block.empty {
+    background-image: none;
+    background-color: @simter_surface_alt;
+    border-radius: 4px;
+}
+
+/* ---------------------------------------------------------- tooltips */
+
+tooltip.background {
+    background-color: @simter_tooltip;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 6px;
+}
+
+/* ---------------------------------------------------------- kalender */
+
+calendar {
+    background-color: @simter_surface;
+    color: @simter_text;
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+}
+
+calendar:selected {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+calendar.header {
+    background-color: @simter_surface;
+    color: @simter_text;
+}
+
+calendar.button {
+    color: @simter_text_muted;
+}
+
+calendar.highlight {
+    color: @simter_accent;
+}
+
+/* ---------------------------------------------------------- meldingen */
+
+infobar.info,
+infobar.question {
+    background-color: alpha(@simter_accent, 0.18);
+    border-color: alpha(@simter_accent, 0.45);
+    color: @simter_text;
+}
+
+infobar.warning {
+    background-color: alpha(@simter_warning, 0.16);
+    border-color: alpha(@simter_warning, 0.45);
+    color: @simter_text;
+}
+
+infobar.error {
+    background-color: alpha(@simter_danger, 0.16);
+    border-color: alpha(@simter_danger, 0.45);
+    color: @simter_text;
+}
+
+/* ------------------------------------------------------------- randen */
+
+separator {
+    background-color: @simter_border;
+    min-width: 1px;
+    min-height: 1px;
+}
+
+frame > border,
+.frame {
+    border: 1px solid @simter_border;
+    border-radius: 8px;
+}
+
+paned > separator {
+    background-color: @simter_border;
+}
+
+statusbar {
+    background-color: @simter_background;
+    color: @simter_text_muted;
+}
+
+/* ----------------------------------------------------------- zijbalken */
+
+.sidebar,
+placessidebar {
+    background-color: @simter_surface;
+    color: @simter_text;
+    border-right: 1px solid @simter_border;
+}
+
+placessidebar row:selected,
+.sidebar row:selected {
+    background-color: @simter_accent;
+    color: @simter_on_accent;
+}
+
+/* ----------------------------------------------------------- focus */
+
+button:focus,
+entry:focus,
+spinbutton:focus,
+checkbutton:focus check,
+checkbutton:focus radio,
+switch:focus,
+scale:focus,
+listview:focus,
+columnview:focus,
+notebook > header > tabs > tab:focus {
+    outline-color: alpha(@simter_accent, 0.55);
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: -2px;
+}
+
+.rubberband {
+    background-color: alpha(@simter_accent, 0.22);
+    border: 1px solid @simter_accent;
+}
+"""
+
+
+ROFI_THEME_TEMPLATE = """/* Simterlinux — Rofi-thema.
+ * Gegenereerd uit palette.json; niet handmatig aanpassen.
+ * Opnieuw genereren: simter-theme
+ * Accent: __ACCENT__ · achtergrond: __SURFACE__
+ *
+ * De maten staan in em, zodat Rofi bij 150% net zo meeschaalt als de balk.
+ */
+
+* {
+    bg: __BACKGROUND__;
+    surface: __SURFACE__;
+    surface2: __SURFACE_ALT__;
+    border: __BORDER__;
+    fg: __TEXT__;
+    fg2: __TEXT_MUTED__;
+    accent: __ACCENT__;
+    accent2: __ACCENT_MUTED__;
+    on-accent: __ON_ACCENT__;
+    danger: __DANGER__;
+    selected: __SELECTED__;
+    selected-urgent: __SELECTED_URGENT__;
+    scroll: __SCROLL__;
+
+    background-color: transparent;
+    text-color: @fg;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    spacing: 0;
+    font: "Hack 12";
+    cursor: default;
+}
+
+window {
+    width: 44em;
+    padding: 0.75em;
+    border: 1px;
+    border-color: @border;
+    border-radius: 0.5em;
+    background-color: @surface;
+    transparency: "real";
+}
+
+mainbox {
+    padding: 0;
+    spacing: 0.7em;
+}
+
+/* --------------------------------------------------------------- zoekveld */
+
+inputbar {
+    children: [ prompt, entry, num-filtered-rows, textbox-num-sep, num-rows ];
+    padding: 0.65em 0.85em;
+    spacing: 0.7em;
+    background-color: @surface2;
+    border: 1px;
+    border-color: @border;
+    border-radius: 0.4em;
+    text-color: @fg;
+}
+
+prompt {
+    text-color: @accent;
+    font: "Hack Bold 10";
+    margin: 0 0.15em 0 0;
+}
+
+entry {
+    text-color: @fg;
+    placeholder: "Typ om te zoeken…";
+    placeholder-color: @fg2;
+    cursor: text;
+    cursor-color: @accent;
+    cursor-width: 2px;
+    hide-cursor-on-empty: false;
+}
+
+textbox-num-sep {
+    text-color: @fg2;
+    str: "/";
+    margin: 0 0.15em;
+    expand: false;
+}
+
+num-filtered-rows,
+num-rows {
+    text-color: @fg2;
+    font: "Hack 9";
+    expand: false;
+}
+
+/* ------------------------------------------------------------------- lijst */
+
+listview {
+    lines: 9;
+    columns: 1;
+    fixed-height: false;
+    scrollbar: true;
+    scrollbar-width: 0.3em;
+    spacing: 0.16em;
+    padding: 0;
+    border: 0;
+}
+
+scrollbar {
+    width: 0.3em;
+    handle-width: 0.3em;
+    handle-color: @scroll;
+    border: 0;
+}
+
+element {
+    padding: 0.5em 0.65em;
+    spacing: 0.75em;
+    border: 0;
+    border-radius: 0.4em;
+}
+
+element normal.normal {
+    background-color: transparent;
+    text-color: @fg;
+}
+
+element normal.urgent {
+    background-color: transparent;
+    text-color: @danger;
+}
+
+element normal.active {
+    background-color: transparent;
+    text-color: @accent;
+}
+
+element selected.normal {
+    background-color: @selected;
+    text-color: @fg;
+    border: 0 0 0 0.16em;
+    border-color: @accent;
+}
+
+element selected.urgent {
+    background-color: @selected-urgent;
+    text-color: @fg;
+    border: 0 0 0 0.16em;
+    border-color: @danger;
+}
+
+element selected.active {
+    background-color: @selected;
+    text-color: @fg;
+    border: 0 0 0 0.16em;
+    border-color: @accent;
+}
+
+element alternate.normal {
+    background-color: transparent;
+    text-color: @fg;
+}
+
+element-icon {
+    size: 1.35em;
+    background-color: transparent;
+}
+
+element-text {
+    text-color: inherit;
+    font: "Hack 11";
+    vertical-align: 0.5;
+}
+
+/* ------------------------------------------------------------ hulponderelen */
+
+button {
+    padding: 0.3em 0.7em;
+    border: 0;
+    border-radius: 0.35em;
+    background-color: transparent;
+    text-color: @fg2;
+    cursor: pointer;
+}
+
+button selected {
+    background-color: @selected;
+    text-color: @fg;
+}
+
+message {
+    padding: 0.5em 0.2em;
+    border: 0;
+}
+
+textbox {
+    text-color: @fg;
+}
+"""
+
+
+def rofi_theme(values: dict) -> str:
+    replacements = {
+        "__BACKGROUND__": values["background"],
+        "__SURFACE__": values["surface"],
+        "__SURFACE_ALT__": values["surfaceAlt"],
+        "__BORDER__": values["border"],
+        "__TEXT__": values["text"],
+        "__TEXT_MUTED__": values["textMuted"],
+        "__ACCENT__": values["accent"],
+        "__ACCENT_MUTED__": values["accentMuted"],
+        "__ON_ACCENT__": values["onAccent"],
+        "__DANGER__": values["danger"],
+        "__SELECTED__": values["rofiSelected"],
+        "__SELECTED_URGENT__": values["rofiSelectedUrgent"],
+        "__SCROLL__": values["rofiScroll"],
+    }
+    content = ROFI_THEME_TEMPLATE
+    for placeholder, value in replacements.items():
+        content = content.replace(placeholder, value)
+    return content
+
+
+def gtk3_css(values: dict) -> str:
+    return (
+        "/* Simterlinux — donker GTK3-thema.\n"
+        " * Gegenereerd uit palette.json; niet handmatig aanpassen.\n"
+        " * Opnieuw genereren: simter-theme\n"
+        f" * Accent: {values['accent']} · achtergrond: {values['background']}\n"
+        " */\n\n"
+        + color_definitions(values)
+        + "\n"
+        + GTK3_RULES
+    )
+
+
+def gtk4_css(values: dict) -> str:
+    extra = GTK4_COLOR_NAMES.format(
+        accent=values["accent"],
+        on_accent=values["onAccent"],
+        danger=values["danger"],
+        warning=values["warning"],
+        success=values["success"],
+        background=values["background"],
+        text=values["text"],
+        surface=values["surface"],
+        border=values["border"],
+        border_muted=values["borderMuted"],
+    )
+    return (
+        "/* Simterlinux — donker GTK4/libadwaita-thema.\n"
+        " * Gegenereerd uit palette.json; niet handmatig aanpassen.\n"
+        " * Opnieuw genereren: simter-theme\n"
+        f" * Accent: {values['accent']} · achtergrond: {values['background']}\n"
+        " */\n\n"
+        + color_definitions(values)
+        + "\n"
+        + extra
+        + "\n"
+        + GTK4_RULES
+    )
+
+
+def resolve_config_dir(name: str, marker: str, environment: str) -> Path:
+    override = os.environ.get(environment, "").strip()
+    candidates = []
+    if override:
+        candidates.append(Path(override).expanduser())
+    candidates.append(CONFIG_HOME / name)
+    candidates.append(PROJECT_ROOT / "config" / name)
+
+    for candidate in candidates:
+        if (candidate / marker).is_file():
+            return candidate
+    # Nog niet geïnstalleerd: tijdens de ontwikkeling geldt de repo-config.
+    return PROJECT_ROOT / "config" / name
+
+
+def config_paths() -> dict:
+    gtk3 = resolve_config_dir("gtk-3.0", "gtk.css", "SIMTER_GTK3_CONFIG")
+    gtk4 = resolve_config_dir("gtk-4.0", "gtk.css", "SIMTER_GTK4_CONFIG")
+    rofi = resolve_config_dir("rofi", "config.rasi", "SIMTER_ROFI_CONFIG")
+    return {
+        "palette": str(palette_path()),
+        "gtk3": str(gtk3),
+        "gtk4": str(gtk4),
+        "rofi": str(rofi),
+        "gtk3Css": str(gtk3 / "generated" / "simterlinux.css"),
+        "gtk4Css": str(gtk4 / "generated" / "simterlinux.css"),
+        "rofiTheme": str(rofi / "generated" / "simter.rasi"),
+        "script": str(Path(__file__).resolve()),
+    }
+
+
+def atomic_write(path: Path, content: str) -> bool:
+    """Schrijf alleen als de inhoud verandert; True betekent gewijzigd."""
+    try:
+        if path.is_file() and path.read_text(encoding="utf-8") == content:
+            return False
+    except OSError:
+        pass
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", delete=False
+    ) as handle:
+        handle.write(content)
+        temporary = Path(handle.name)
+    os.replace(temporary, path)
+    return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Simterlinux GTK/Qt-thema genereren")
+    parser.add_argument("--dry-run", action="store_true", help="tonen, niets schrijven")
+    parser.add_argument("--paths", action="store_true", help="paden als JSON")
+    parser.add_argument("--quiet", action="store_true", help="geen succesmelding")
+    args = parser.parse_args()
+
+    paths = config_paths()
+    if args.paths:
+        print(json.dumps(paths, indent=2))
+        return 0
+
+    values = derive(load_palette())
+    files = {
+        Path(paths["gtk3Css"]): gtk3_css(values),
+        Path(paths["gtk4Css"]): gtk4_css(values),
+        Path(paths["rofiTheme"]): rofi_theme(values),
+    }
+
+    if args.dry_run:
+        for path, content in files.items():
+            print(f"=== {path} ===")
+            print(content, end="")
+        return 0
+
+    changed = []
+    try:
+        for path, content in files.items():
+            if atomic_write(path, content):
+                changed.append(str(path))
+    except OSError as error:
+        print(f"Kon thema niet schrijven: {error}", file=sys.stderr)
+        log(f"schrijven mislukt: {error}")
+        return 1
+
+    if changed:
+        log("bijgewerkt: " + ", ".join(changed))
+    if not args.quiet:
+        print(f"GTK3: {paths['gtk3Css']}")
+        print(f"GTK4: {paths['gtk4Css']}")
+        print(f"Rofi: {paths['rofiTheme']}")
+        if changed:
+            print("Bijgewerkt: " + str(len(changed)) + " bestand(en)")
+        else:
+            print("Ongewijzigd")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

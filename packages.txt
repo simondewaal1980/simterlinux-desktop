@@ -12,19 +12,29 @@ hyprlock
 hyprpolkitagent
 hyprland-guiutils
 
+# Terminal
+kitty
+fonts-hack
+qterminal
+
 # BSPWM-sessie (X11)
 bspwm
 sxhkd
 picom
 feh
 x11-xserver-utils
-qterminal
 pcmanfm-qt
 lxqt-policykit
 
+# Systeeminfo
+fastfetch
+
+# Sneltoetsen: gdbus voor live LXQt-acties
+libglib2.0-bin
+
 # Launchers en meldingen
 rofi
-wofi
+libnotify-bin
 fnott
 dunst
 
@@ -40,3 +50,14 @@ xclip
 
 # Dialogen
 zenity
+
+# Donker GTK/Qt-thema: Adwaita-dark als basis, Papirus-Dark voor iconen en
+# de GTK3-platformthema-plugin waarmee Qt dezelfde kleuren overneemt.
+gnome-themes-extra
+papirus-icon-theme
+qt5-gtk-platformtheme
+qt6-gtk-platformtheme
+
+# Wallpaper: SVG naar PNG renderen voor hyprpaper (GdkPixbuf/librsvg)
+python3-gi
+gir1.2-gdkpixbuf-2.0

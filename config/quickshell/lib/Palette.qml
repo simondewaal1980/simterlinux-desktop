@@ -39,6 +39,7 @@ Singleton {
 
     property string pendingText: ""
     property bool pendingWrite: false
+    property bool themePending: false
 
     // ------------------------------------------------------------ standaard
 
@@ -89,10 +90,36 @@ Singleton {
         blockLoading: true
         printErrors: false
 
-        onSaved: console.info("Simterlinux palette: geschreven naar " + root.palettePath)
+        onSaved: {
+            console.info("Simterlinux palette: geschreven naar " + root.palettePath);
+            root.updateSystemTheme();
+        }
         onSaveFailed: {
             root.error = "Kon palette.json niet schrijven";
             root.busy = false;
+        }
+    }
+
+    // GTK3/GTK4 en via de GTK3-platformthema-brug ook Qt gebruiken hetzelfde
+    // palette.json. Het script staat naast de andere simter-scripts; tijdens
+    // de ontwikkeling valt het terug op de repo.
+    Process {
+        id: themeProc
+        command: [
+            "sh", "-c",
+            'for p in "${SIMTER_THEME_SCRIPT:-}" "$HOME/.local/bin/simter-theme" '
+            + '"$HOME/projecten/Simterlinux/scripts/simter-theme" '
+            + '"$HOME/.config/simterlinux/scripts/simter-theme"; do '
+            + 'if [ -n "$p" ] && [ -x "$p" ]; then exec "$p" --quiet; fi; done; exit 0'
+        ]
+
+        onExited: {
+            if (root.themePending) {
+                root.themePending = false;
+                root.updateSystemTheme();
+            }
+            if (exitCode !== 0)
+                console.warn("Simterlinux thema: simter-theme stopte met code " + exitCode);
         }
     }
 
@@ -222,6 +249,17 @@ Singleton {
         if (ensureDir.running)
             return;
         ensureDir.running = true;
+    }
+
+    // Wordt pas gestart nadat palette.json echt is geschreven. Tijdens een
+    // lopende run wordt één vervolgronde onthouden, zodat een snelle
+    // wallpaperwissel niet met een oud palet blijft staan.
+    function updateSystemTheme() {
+        if (themeProc.running) {
+            root.themePending = true;
+            return;
+        }
+        themeProc.running = true;
     }
 
     // --------------------------------------------------------------- kleuren

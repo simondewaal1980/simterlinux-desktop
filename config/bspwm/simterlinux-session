@@ -34,5 +34,12 @@ export QT_AUTO_SCREEN_SCALE_FACTOR=0
 export GDK_SCALE="$gdk_scale"
 export GDK_DPI_SCALE="$gdk_dpi"
 
+# Hetzelfde donkere GTK/Qt-thema als in bspwmrc. Hier gezet zodat ook
+# processen die niet rechtstreeks door bspwmrc worden gestart (bijvoorbeeld
+# via systemd-user of DBus-activatie) de juiste toolkitkeuze erven.
+export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"
+export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
+
 # BSPWM zet zelf XDG_SESSION_TYPE=x11 en het socket; niet vooraf forceren.
 exec bspwm -c "$CONFIG_DIR/bspwmrc"

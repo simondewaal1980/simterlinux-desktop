@@ -17,6 +17,10 @@ Singleton {
     readonly property var defaults: ({
         version: 1,
         wallpaper: "",
+        wallpaperRotation: {
+            enabled: false,
+            minutes: 30
+        },
         appearance: {
             theme: "dark",
             accentFromWallpaper: true,
@@ -82,6 +86,7 @@ Singleton {
     Component.onCompleted: root.reload()
 
     readonly property var wallpaper: data.wallpaper
+    readonly property var wallpaperRotation: data.wallpaperRotation
     readonly property var appearance: data.appearance
     readonly property var bar: data.bar
     readonly property var wm: data.wm
@@ -150,6 +155,9 @@ Singleton {
         const merged = merge(defaults, values);
         merged.version = 1;
         merged.wallpaper = typeof merged.wallpaper === "string" ? merged.wallpaper : "";
+        merged.wallpaperRotation.enabled = merged.wallpaperRotation.enabled === true;
+        merged.wallpaperRotation.minutes = Math.round(
+            number(merged.wallpaperRotation.minutes, 30, 1, 1440));
         merged.appearance.scaling = number(merged.appearance.scaling, 1.5, 0.5, 3);
         merged.bar.height = Math.round(number(merged.bar.height, 34, 20, 80));
         merged.bar.margin = Math.round(number(merged.bar.margin, 8, 0, 40));

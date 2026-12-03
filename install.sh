@@ -3,10 +3,12 @@
 #
 # Wat de installer doet:
 #   - koppelt (standaard) of kopieert (--copy) de configuratiemappen naar
-#     ~/.config: quickshell/{simter-bar,lib,bluetooth}, hypr, bspwm en picom;
+#     ~/.config: quickshell/{simter-bar,lib,bluetooth}, hypr, bspwm, picom,
+#     kitty, fastfetch, gtk-3.0, gtk-4.0 en rofi;
 #   - zet de scripts als simter-* in ~/.local/bin;
-#   - installeert de BSPWM- en Hyprland-sessiebestanden;
-#   - schrijft de gegenereerde WM-kleuren/afmetingen;
+#   - installeert de BSPWM- en Hyprland-sessiebestanden en het
+#     Simterlinux-menu in ~/.local/share/applications;
+#   - schrijft de gegenereerde WM-, GTK/Qt- en Rofi-kleuren;
 #   - bewaart wat er al stond in een back-up en legt alles vast in een
 #     manifest, zodat uninstall.sh precies kan terugdraaien.
 #
@@ -453,13 +455,26 @@ install_path "$ROOT/config/quickshell/bluetooth" "$CONFIG_HOME/quickshell/blueto
 install_path "$ROOT/config/hypr"                 "$CONFIG_HOME/hypr"
 install_path "$ROOT/config/bspwm"                "$CONFIG_HOME/bspwm"
 install_path "$ROOT/config/picom"                "$CONFIG_HOME/picom"
+install_path "$ROOT/config/kitty"                "$CONFIG_HOME/kitty"
+install_path "$ROOT/config/fastfetch"            "$CONFIG_HOME/fastfetch"
+install_path "$ROOT/config/gtk-3.0"              "$CONFIG_HOME/gtk-3.0"
+install_path "$ROOT/config/gtk-4.0"              "$CONFIG_HOME/gtk-4.0"
+install_path "$ROOT/config/rofi"                 "$CONFIG_HOME/rofi"
 
 # 2. Scripts en sessiewrappers.
 install_path "$ROOT/scripts/set-wallpaper"       "$BIN_DIR/simter-set-wallpaper"
 install_path "$ROOT/scripts/simter-wm-settings"  "$BIN_DIR/simter-wm-settings"
+install_path "$ROOT/scripts/simter-keybinds"     "$BIN_DIR/simter-keybinds"
+install_path "$ROOT/scripts/simter-theme"        "$BIN_DIR/simter-theme"
+install_path "$ROOT/scripts/simter-rofi"         "$BIN_DIR/simter-rofi"
 install_path "$ROOT/scripts/simter-update-check" "$BIN_DIR/simter-update-check"
+install_path "$ROOT/scripts/simter-vibetyper"    "$BIN_DIR/simter-vibetyper"
 install_path "$CONFIG_HOME/bspwm/simterlinux-session" "$BIN_DIR/simter-bspwm-session"
 install_path "$CONFIG_HOME/hypr/simterlinux-session"  "$BIN_DIR/simter-hyprland-session"
+
+# Het menu-item maakt het Rofi-menu ook in de LXQt-applicatiemenu's vindbaar.
+install_path "$ROOT/config/rofi/simter-menu.desktop" \
+    "$DATA_HOME/applications/simter-menu.desktop"
 
 # 3. Sessiebestanden voor SDDM.
 bspwm_session="$(choose_session_dir x11 "$X_SESSION_DIR" \
@@ -503,11 +518,19 @@ TryExec=$HOME/.local/bin/simter-hyprland-session
 DesktopNames=Hyprland:Simterlinux
 " "$hypr_session/hyprland-simterlinux.desktop" "$hypr_kind"
 
-# 4. Gegenereerde WM-instellingen meteen klaarzetten.
+# 4. Gegenereerde WM-, GTK/Qt- en Rofi-instellingen meteen klaarzetten.
 if ((!DRY_RUN)); then
     if [[ -x "$BIN_DIR/simter-wm-settings" ]]; then
         "$BIN_DIR/simter-wm-settings" --write --no-live >/dev/null 2>&1 \
             || note "Waarschuwing: WM-instellingen konden niet worden gegenereerd."
+    fi
+    if [[ -x "$BIN_DIR/simter-keybinds" ]]; then
+        "$BIN_DIR/simter-keybinds" --write --no-live >/dev/null 2>&1 \
+            || note "Waarschuwing: sneltoetsen konden niet worden gegenereerd."
+    fi
+    if [[ -x "$BIN_DIR/simter-theme" ]]; then
+        "$BIN_DIR/simter-theme" --quiet >/dev/null 2>&1 \
+            || note "Waarschuwing: GTK/Qt/Rofi-thema kon niet worden gegenereerd."
     fi
 fi
 
@@ -520,8 +543,12 @@ if [[ -n "$BACKUP_DIR" ]]; then
 fi
 note "Manifest: $MANIFEST"
 note
-note "LXQt is niet aangeraakt: ~/.config/lxqt, ~/.config/pcmanfm-qt en"
-note "~/.config/autostart/quickshell-bluetooth.desktop zijn ongewijzigd."
+note "LXQt: bestaande instellingen zijn intact; alleen de gemarkeerde"
+note "Simterlinux-sneltoets Super+B (Google Chrome) wordt beheerd."
+note "~/.config/pcmanfm-qt en de bestaande Bluetooth-autostart zijn ongewijzigd."
+note "GTK-thema: ~/.config/gtk-{3,4}.0; Qt volgt in BSPWM/Hyprland via gtk3."
+note "Rofi-menu: Super+R (apps), Super+Tab (vensters), Super+D (menu)."
+note "Sneltoetsen: Instellingen → Sneltoetsen in de balk; beheer in keybinds.json."
 note
 if [[ "$bspwm_kind" == session || "$hypr_kind" == session ]]; then
     note "De sessiebestanden staan in de gebruikersmap. SDDM leest die standaard"

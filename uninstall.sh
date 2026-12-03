@@ -6,15 +6,15 @@
 # in manifest.tsv. Dit script leest dat manifest, verwijdert de door
 # Simterlinux geplaatste bestanden en zet de oorspronkelijke bestanden terug.
 #
-# De LXQt-configuratie wordt nooit aangeraakt:
-#   ~/.config/lxqt, ~/.config/pcmanfm-qt en
-#   ~/.config/autostart/quickshell-bluetooth.desktop blijven staan.
+# De LXQt-configuratie blijft staan. Alleen de door Simterlinux toegevoegde
+# sneltoetsen in ~/.config/lxqt/globalkeyshortcuts.conf worden opgeruimd;
+# ~/.config/pcmanfm-qt en de Bluetooth-autostart blijven ongewijzigd.
 #
 # Gebruik:
 #   ./uninstall.sh                  # gebruikersinstallatie terugdraaien
 #   ./uninstall.sh --dry-run        # alleen tonen
 #   ./uninstall.sh --system         # ook /usr/local/share-sessies verwijderen
-#   ./uninstall.sh --purge          # ook settings.json/palette.json/cache wissen
+#   ./uninstall.sh --purge          # ook settings/palette/keybinds en cache wissen
 #   ./uninstall.sh --help
 #
 # Opties:
@@ -246,7 +246,12 @@ uninstall_fallback() {
         "$CONFIG_HOME/quickshell/simter-bar" \
         "$CONFIG_HOME/hypr" \
         "$CONFIG_HOME/bspwm" \
-        "$CONFIG_HOME/picom"; do
+        "$CONFIG_HOME/picom" \
+        "$CONFIG_HOME/kitty" \
+        "$CONFIG_HOME/fastfetch" \
+        "$CONFIG_HOME/gtk-3.0" \
+        "$CONFIG_HOME/gtk-4.0" \
+        "$CONFIG_HOME/rofi"; do
         if [[ -L "$target" ]] \
                 && [[ "$(readlink -f -- "$target" 2>/dev/null || true)" == "$ROOT"/* ]]; then
             remove_link "$target" || true
@@ -256,7 +261,11 @@ uninstall_fallback() {
     for target in \
         "$BIN_DIR/simter-set-wallpaper" \
         "$BIN_DIR/simter-wm-settings" \
+        "$BIN_DIR/simter-keybinds" \
+        "$BIN_DIR/simter-theme" \
+        "$BIN_DIR/simter-rofi" \
         "$BIN_DIR/simter-update-check" \
+        "$BIN_DIR/simter-vibetyper" \
         "$BIN_DIR/simter-bspwm-session" \
         "$BIN_DIR/simter-hyprland-session"; do
         remove_link "$target" || true
@@ -264,6 +273,7 @@ uninstall_fallback() {
 
     remove_path "$DATA_HOME/xsessions/bspwm-simterlinux.desktop"
     remove_path "$DATA_HOME/wayland-sessions/hyprland-simterlinux.desktop"
+    remove_path "$DATA_HOME/applications/simter-menu.desktop"
 
     note
     note "De gedeelde quickshell-lib/bluetooth-links zijn met opzet blijven staan,"
@@ -274,6 +284,16 @@ note "Simterlinux verwijderen"
 note "  repo:   $ROOT"
 note "  config: $CONFIG_HOME"
 ((DRY_RUN)) && note "  modus:  dry-run (niets wijzigen)"
+
+# Alleen de door Simterlinux toegevoegde LXQt-sneltoetsen opruimen. De
+# overige LXQt-sneltoetsen en -instellingen blijven byte-for-byte staan.
+KEYBINDS_BIN="$BIN_DIR/simter-keybinds"
+if [[ ! -x "$KEYBINDS_BIN" && -x "$ROOT/scripts/simter-keybinds" ]]; then
+    KEYBINDS_BIN="$ROOT/scripts/simter-keybinds"
+fi
+if [[ -x "$KEYBINDS_BIN" ]]; then
+    run "$KEYBINDS_BIN" --clean-lxqt || true
+fi
 
 if load_manifest; then
     uninstall_from_manifest
@@ -286,6 +306,7 @@ if ((PURGE)); then
     note "Gebruikersgegevens wissen (--purge):"
     remove_path "$CONFIG_HOME/simterlinux/settings.json"
     remove_path "$CONFIG_HOME/simterlinux/palette.json"
+    remove_path "$CONFIG_HOME/simterlinux/keybinds.json"
     remove_path "$HOME/.cache/simterlinux"
 fi
 
@@ -294,8 +315,9 @@ run rmdir "$INSTALL_STATE" 2>/dev/null || true
 
 note
 note "Klaar."
-note "LXQt is niet aangeraakt: ~/.config/lxqt, ~/.config/pcmanfm-qt en"
-note "~/.config/autostart/quickshell-bluetooth.desktop zijn ongewijzigd."
+note "LXQt-systeeminstellingen zijn niet gewijzigd; alleen de door"
+note "Simterlinux toegevoegde sneltoetsen zijn opgeruimd."
+note "~/.config/pcmanfm-qt en de bestaande Bluetooth-autostart zijn ongewijzigd."
 note "De back-upmap in ~/.local/state/simterlinux/install blijft bewaard."
 if ((DRY_RUN)); then
     note "Dry-run: er is niets gewijzigd."

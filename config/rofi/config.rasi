@@ -1,0 +1,45 @@
+/*
+ * Simterlinux — Rofi-configuratie voor LXQt, BSPWM en Hyprland.
+ *
+ * Het uiterlijk komt uit generated/simter.rasi; simter-theme schrijft dat
+ * bestand uit hetzelfde palette.json als de balk, GTK en Qt. Start Rofi via
+ * `simter-rofi` (of de sneltoetsen Super+R, Super+Tab en Super+D), zodat het
+ * thema vóór het openen actueel is.
+ */
+
+@theme "generated/simter.rasi"
+
+configuration {
+    modes: "drun,window,run,ssh";
+    font: "Hack 12";
+    show-icons: true;
+    icon-theme: "Papirus-Dark";
+    terminal: "kitty";
+
+    /* Applicaties */
+    drun-display-format: "{name}";
+    drun-match-fields: "name,generic,exec,categories,keywords";
+    drun-show-actions: false;
+
+    /* Vensters */
+    window-format: "{w}  ·  {c}  ·  {t}";
+
+    /* Zoeken */
+    matching: "fuzzy";
+    sorting-method: "fzf";
+    sort: false;
+    tokenize: true;
+    case-smart: true;
+    cycle: true;
+    hover-select: true;
+    click-to-exit: true;
+    disable-history: false;
+
+    /* Prompten; de menu's van simter-rofi zetten hun eigen prompt. */
+    display-drun: "Applicaties";
+    display-window: "Vensters";
+    display-run: "Opdracht";
+    display-ssh: "SSH";
+    display-combi: "Simter";
+    display-keys: "Toetsen";
+}

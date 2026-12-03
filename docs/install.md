@@ -39,15 +39,33 @@ opnieuw geback-upt.
 | `~/.config/hypr` | `config/hypr` |
 | `~/.config/bspwm` | `config/bspwm` |
 | `~/.config/picom` | `config/picom` |
+| `~/.config/gtk-3.0` | `config/gtk-3.0` |
+| `~/.config/gtk-4.0` | `config/gtk-4.0` |
+| `~/.config/kitty` | `config/kitty` |
+| `~/.config/fastfetch` | `config/fastfetch` |
+| `~/.config/rofi` | `config/rofi` |
 | `~/.local/bin/simter-set-wallpaper` | `scripts/set-wallpaper` |
 | `~/.local/bin/simter-wm-settings` | `scripts/simter-wm-settings` |
+| `~/.local/bin/simter-keybinds` | `scripts/simter-keybinds` |
+| `~/.local/bin/simter-theme` | `scripts/simter-theme` |
+| `~/.local/bin/simter-rofi` | `scripts/simter-rofi` |
 | `~/.local/bin/simter-update-check` | `scripts/simter-update-check` |
+| `~/.local/bin/simter-vibetyper` | `scripts/simter-vibetyper` |
 | `~/.local/bin/simter-bspwm-session` | `~/.config/bspwm/simterlinux-session` |
 | `~/.local/bin/simter-hyprland-session` | `~/.config/hypr/simterlinux-session` |
+| `~/.local/share/applications/simter-menu.desktop` | `config/rofi/simter-menu.desktop` |
 
 Daarna schrijft `simter-wm-settings --write --no-live` de gegenereerde
 `theme.lua`, `monitor.lua` en `theme.sh`, zodat de eerste login meteen de
 kleuren en afmetingen uit `settings.json`/`palette.json` gebruikt.
+`simter-keybinds --write --no-live` schrijft aansluitend
+`hypr/generated/keybinds.lua` en `bspwm/generated/sxhkdrc` met de
+sneltoetsen uit `keybinds.json` (of de standaardwaarden); zonder die
+bestanden vallen de WM-configs terug op hun statische lijst. `simter-theme --quiet` schrijft de GTK3- en GTK4-CSS en het
+Rofi-thema `~/.config/rofi/generated/simter.rasi`. Qt gebruikt diezelfde
+kleuren in de BSPWM- en Hyprland-sessies via de GTK3-platformthema-brug en
+Fusion; Rofi gebruikt ze in alle drie de desktops. Zie
+[`theming.md`](theming.md) en [`rofi.md`](rofi.md).
 
 ### Sessiekeuze
 
@@ -76,7 +94,24 @@ intact. Ze werken ook met de geïnstalleerde configuratie:
 
 ### LXQt blijft intact
 
-De installer raakt geen LXQt-bestanden aan. De bestaande
+De installer laat de bestaande LXQt-configuratie intact. Wel schrijft
+`simter-keybinds` één gemarkeerde Simterlinux-sneltoets naar
+`~/.config/lxqt/globalkeyshortcuts.conf`: `Super+B` voor Google Chrome.
+Alle bestaande LXQt-secties en opties blijven byte-for-byte staan. De
+gebruikersbrede GTK-CSS in `~/.config/gtk-3.0` en `~/.config/gtk-4.0` geldt
+wel voor GTK-apps in alle sessies, ook onder LXQt; Qt-apps in LXQt blijven
+het LXQt-thema volgen. Zie [`theming.md`](theming.md). Het Rofi-menu is in
+LXQt beschikbaar als **Simterlinux Menu** in het applicatiemenu; de
+installer plaatst daarvoor alleen
+`~/.local/share/applications/simter-menu.desktop` en past voor Rofi de
+LXQt-configuratie niet aan. Zie [`rofi.md`](rofi.md).
+
+De sneltoetseneditor toont de bestaande LXQt-systeemsneltoetsen alleen.
+Voeg je in het tabblad **Sneltoetsen** een extra eigen sneltoets voor LXQt
+toe, dan schrijft `simter-keybinds` alleen die ene regel met
+`Comment=Simterlinux:` naar `~/.config/lxqt/globalkeyshortcuts.conf`; alle
+andere LXQt-secties en opties blijven staan. Bij het terugdraaien verwijdert
+`uninstall.sh` uitsluitend de door Simterlinux toegevoegde regels. De bestaande
 `~/.config/quickshell/bluetooth`-link wordt alleen vervangen als hij nog niet
 naar de repo wijst; in dat geval wordt de oude map eerst geback-upt. De
 autostart `quickshell-bluetooth.desktop` en de hulpscripts
@@ -88,7 +123,7 @@ autostart `quickshell-bluetooth.desktop` en de hulpscripts
 ./uninstall.sh --dry-run
 ./uninstall.sh                  # gebruikersinstallatie
 sudo ./uninstall.sh --system    # ook systeembrede sessiebestanden
-./uninstall.sh --purge          # ook settings.json, palette.json en cache
+./uninstall.sh --purge          # ook settings.json, palette.json, keybinds.json en cache
 ```
 
 De installer bewaart alles wat hij vervangt in
@@ -106,7 +141,7 @@ Zonder manifest (bijvoorbeeld na het wissen van de state-map) verwijdert het
 script alleen herkenbare symlinks naar deze repo en de sessiebestanden in de
 gebruikersmap. Kopieën en onbekende bestanden blijven met een melding staan.
 
-## Getest in stap 11
+## Getest in stap 11, 13, 14 en met de sneltoetseneditor
 
 - `bash -n` voor `install.sh`, `uninstall.sh`, beide sessiewrappers en
   `bspwmrc`; `sh -n` voor `bspwmrc`.
@@ -115,8 +150,8 @@ gebruikersmap. Kopieën en onbekende bestanden blijven met een melding staan.
   kopieermodus): juiste links/kopieën, idempotent manifest, geen extra
   back-ups bij de tweede run.
 - `uninstall.sh`: oorspronkelijke `~/.config/hypr` teruggezet, alle
-  Simterlinux-links en sessiebestanden weg, LXQt-bestanden byte-for-byte
-  ongewijzigd.
+  Simterlinux-links en sessiebestanden weg, LXQt-bestanden buiten de door
+  Simterlinux toegevoegde sneltoetsen byte-for-byte ongewijzigd.
 - Systeempad in een user-namespace met bind-mount op `/usr/local/share`:
   `--system` schrijft beide `.desktop`-bestanden en `uninstall.sh --system`
   verwijdert ze weer.
@@ -126,3 +161,19 @@ gebruikersmap. Kopieën en onbekende bestanden blijven met een melding staan.
   LXQt-Bluetooth-host via `quickshell -c bluetooth`.
 - De standaard-BSPWM-start zet via `bspwmrc` dezelfde schaal
   (`QT_SCALE_FACTOR=1.5`, `GDK_SCALE=2`, `GDK_DPI_SCALE=0.75`).
+- `simter-theme --dry-run` en een echte run met een tijdelijk palet: de
+  GTK3-CSS parseert zonder fouten, `gtk4-query-settings` meldt geen
+  parsefouten en Qt (PyQt6, `gtk3` + `Fusion`) leest dezelfde achtergrond-,
+  tekst- en accentkleuren. Een tweede run meldt `Ongewijzigd`.
+- Dezelfde installatie- en rollbacktest plaatst `~/.config/rofi`,
+  `~/.local/bin/simter-rofi` en
+  `~/.local/share/applications/simter-menu.desktop`; `uninstall.sh`
+  verwijdert ze weer. Het generated Rofi-thema parseert met
+  `rofi -dump-theme` zonder waarschuwingen; het menu en de vensterwisselaar
+  zijn visueel op X11 gecontroleerd.
+- `simter-keybinds --dry-run` toont `generated/keybinds.lua` en
+  `generated/sxhkdrc` zonder iets te schrijven; `--write` schrijft ze en
+  `Hyprland --verify-config` meldt `config ok`. Een tijdelijke LXQt-config
+  met een eigen Simterlinux-sneltoets parses door `lxqt-globalkeysd`;
+  `--clean-lxqt` herstelt het bestand byte-for-byte. De editor is met
+  `SIMTER_TEST=1` in de balk geopend en visueel gecontroleerd.

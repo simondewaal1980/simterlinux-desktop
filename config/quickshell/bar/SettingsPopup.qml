@@ -103,6 +103,21 @@ Item {
 
         root.applyQueue = root.applyQueue.concat([clean]);
         root.pumpApply();
+
+        // Een handmatige keuze geeft de rotatie weer een volle interval.
+        if (rotateTimer.running)
+            rotateTimer.restart();
+    }
+
+    function rotateWallpaper() {
+        const list = root.wallpapers;
+        if (list.length < 2) {
+            root.status = "Minimaal twee wallpapers nodig om te wisselen";
+            return;
+        }
+
+        const current = list.indexOf(root.currentWallpaper);
+        root.selectWallpaper(list[(current + 1) % list.length]);
     }
 
     function pumpApply() {
@@ -589,6 +604,9 @@ Item {
         implicitWidth: 780
         implicitHeight: 640
         padding: 0
+        // Het sneltoetsenformulier opent een eigen focusbaar venster. De
+        // instellingenpopup mag daarbij niet meteen sluiten.
+        closeOnFocusLost: false
 
         Item {
             anchors.fill: parent
@@ -633,7 +651,7 @@ Item {
                     anchors.leftMargin: 11
                     anchors.top: parent.top
                     anchors.topMargin: 30
-                    text: "Thema en balk · wijzigingen worden direct opgeslagen"
+                    text: "Thema, balk en sneltoetsen · wijzigingen worden direct opgeslagen"
                     color: Lib.Theme.textMuted
                     font.pixelSize: 10
                 }
@@ -713,26 +731,34 @@ Item {
 
                         TabButton {
                             width: parent.width
-                            label: "BSPWM"
-                            icon: "preferences-system-windows"
+                            label: "Sneltoetsen"
+                            icon: "configure-shortcuts"
                             selected: root.activeTab === 2
                             onClicked: root.activeTab = 2
                         }
 
                         TabButton {
                             width: parent.width
-                            label: "Hyprland"
-                            icon: "preferences-desktop-display"
+                            label: "BSPWM"
+                            icon: "preferences-system-windows"
                             selected: root.activeTab === 3
                             onClicked: root.activeTab = 3
                         }
 
                         TabButton {
                             width: parent.width
-                            label: "Systeem"
-                            icon: "preferences-system"
+                            label: "Hyprland"
+                            icon: "preferences-desktop-display"
                             selected: root.activeTab === 4
                             onClicked: root.activeTab = 4
+                        }
+
+                        TabButton {
+                            width: parent.width
+                            label: "Systeem"
+                            icon: "preferences-system"
+                            selected: root.activeTab === 5
+                            onClicked: root.activeTab = 5
                         }
                     }
 
@@ -741,7 +767,7 @@ Item {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.margins: 12
-                        text: "WM-wijzigingen worden direct opgeslagen en in de generated configs geschreven."
+                        text: "WM- en sneltoetswijzigingen worden direct opgeslagen en in de generated configs geschreven."
                         wrapMode: Text.WordWrap
                         color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.75)
                         font.pixelSize: 9
@@ -905,6 +931,85 @@ Item {
                                 text: "Geen wallpapers gevonden. Gebruik “Bladeren…” om een afbeelding te kiezen."
                                 color: Lib.Theme.warning
                                 font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+
+                            Item {
+                                width: parent.width
+                                height: 28
+
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 9
+
+                                    Image {
+                                        width: 16
+                                        height: 16
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        fillMode: Image.PreserveAspectFit
+                                        source: Quickshell.iconPath("media-playlist-repeat", "media-playlist-repeat")
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "Automatisch wisselen"
+                                        color: Lib.Theme.text
+                                        font.pixelSize: Lib.Theme.fontSize
+                                    }
+                                }
+
+                                ToggleSwitch {
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    checked: Lib.Config.wallpaperRotation.enabled === true
+                                    onToggled: Lib.Config.set("wallpaperRotation.enabled",
+                                        !Lib.Config.wallpaperRotation.enabled)
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "Wisselt automatisch tussen de wallpapers hierboven. Elke wissel past ook het palet van de balk aan."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
+
+                            SliderRow {
+                                width: parent.width
+                                visible: Lib.Config.wallpaperRotation.enabled === true
+                                label: "Wisselinterval"
+                                value: Lib.Config.wallpaperRotation.minutes
+                                from: 1
+                                to: 240
+                                display: Math.round(Lib.Config.wallpaperRotation.minutes) + " min"
+                                onMoved: function(value) {
+                                    Lib.Config.set("wallpaperRotation.minutes",
+                                        Math.round(value));
+                                }
+                            }
+
+                            Row {
+                                width: parent.width
+                                spacing: 9
+                                visible: Lib.Config.wallpaperRotation.enabled === true
+
+                                ActionButton {
+                                    icon: "media-skip-forward"
+                                    label: "Nu wisselen"
+                                    onClicked: root.rotateWallpaper()
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 130
+                                    elide: Text.ElideRight
+                                    text: root.wallpapers.length > 1
+                                        ? root.wallpapers.length + " wallpapers in de roulatie"
+                                        : "Minimaal twee wallpapers nodig"
+                                    color: Lib.Theme.textMuted
+                                    font.pixelSize: Lib.Theme.fontSizeSmall
+                                }
                             }
 
                             Rectangle {
@@ -1081,6 +1186,14 @@ Item {
                                     font.pixelSize: Lib.Theme.fontSizeSmall
                                 }
                             }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: "GTK- en Qt-apps gebruiken hetzelfde palet. Qt volgt via de GTK3-platformthema-brug; nieuwe vensters pakken de kleuren automatisch."
+                                color: Lib.Theme.textMuted
+                                font.pixelSize: Lib.Theme.fontSizeSmall
+                            }
                         }
                     }
 
@@ -1253,12 +1366,30 @@ Item {
                         }
                     }
 
+                    // ---------------------------------------------- Sneltoetsen
+
+                    Flickable {
+                        id: keybindsFlick
+                        anchors.fill: parent
+                        visible: root.activeTab === 2
+                        contentWidth: width
+                        contentHeight: keybindsTab.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        KeybindsTab {
+                            id: keybindsTab
+                            width: parent.width
+                            active: keybindsFlick.visible
+                        }
+                    }
+
                     // -------------------------------------------------- BSPWM
 
                     Flickable {
                         id: bspwmFlick
                         anchors.fill: parent
-                        visible: root.activeTab === 2
+                        visible: root.activeTab === 3
                         contentWidth: width
                         contentHeight: bspwmColumn.implicitHeight
                         clip: true
@@ -1347,7 +1478,7 @@ Item {
                     Flickable {
                         id: hyprlandFlick
                         anchors.fill: parent
-                        visible: root.activeTab === 3
+                        visible: root.activeTab === 4
                         contentWidth: width
                         contentHeight: hyprlandColumn.implicitHeight
                         clip: true
@@ -1481,7 +1612,7 @@ Item {
                     Flickable {
                         id: systemFlick
                         anchors.fill: parent
-                        visible: root.activeTab === 4
+                        visible: root.activeTab === 5
                         contentWidth: width
                         contentHeight: systemColumn.implicitHeight
                         clip: true
@@ -1707,6 +1838,19 @@ Item {
         if (current.length === 0 || list.indexOf(current) !== -1)
             return list;
         return [current].concat(list);
+    }
+
+    // ---------------------------------------------------------- wallpaperrotatie
+
+    Timer {
+        id: rotateTimer
+        interval: Math.max(1, Math.round(
+            Number(Lib.Config.wallpaperRotation.minutes) || 30)) * 60000
+        repeat: true
+        running: Lib.Config.wallpaperRotation.enabled === true
+            && root.scriptPath.length > 0
+            && root.wallpapers.length > 1
+        onTriggered: root.rotateWallpaper()
     }
 
     // ------------------------------------------------------ WM-processen
