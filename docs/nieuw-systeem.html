@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simterlinux op een nieuw systeem — handleiding</title>
+<meta name="description" content="Handleiding om de Simterlinux-desktop op een schoon Debian sid-systeem te zetten: basis, pakketten, Quickshell, NVIDIA, persoonlijke bestanden, installatie en terugdraaien.">
+<style>
+    :root {
+        color-scheme: light dark;
+        --bg: #f3f6fb;
+        --card: #ffffff;
+        --text: #1f2937;
+        --muted: #5b6778;
+        --border: #dbe3ee;
+        --accent: #2563eb;
+        --accent-2: #7c3aed;
+        --hero-1: #0f172a;
+        --hero-2: #1e3a8a;
+        --hero-text: #ffffff;
+        --hero-muted: #dbeafe;
+        --code-bg: #0f172a;
+        --code-text: #e5edf7;
+        --inline-code-bg: #eef2ff;
+        --inline-code-text: #1e3a8a;
+        --table-head: #f1f5f9;
+        --shadow: 0 10px 30px rgba(15, 23, 42, .08);
+        --note-bg: #eff6ff;
+        --note-border: #3b82f6;
+        --warn-bg: #fffbeb;
+        --warn-border: #f59e0b;
+        --danger-bg: #fef2f2;
+        --danger-border: #ef4444;
+        --tip-bg: #ecfdf5;
+        --tip-border: #10b981;
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --bg: #0b1220;
+            --card: #111a2b;
+            --text: #e5e7eb;
+            --muted: #9aa7ba;
+            --border: #263449;
+            --accent: #7aa2ff;
+            --accent-2: #c4b5fd;
+            --hero-1: #020617;
+            --hero-2: #172554;
+            --hero-text: #ffffff;
+            --hero-muted: #dbeafe;
+            --code-bg: #020617;
+            --code-text: #e2e8f0;
+            --inline-code-bg: #1e293b;
+            --inline-code-text: #bfdbfe;
+            --table-head: #162033;
+            --shadow: 0 10px 30px rgba(0, 0, 0, .3);
+            --note-bg: #0c1b33;
+            --note-border: #60a5fa;
+            --warn-bg: #2a1e08;
+            --warn-border: #fbbf24;
+            --danger-bg: #2a0f12;
+            --danger-border: #f87171;
+            --tip-bg: #06251c;
+            --tip-border: #34d399;
+        }
+    }
+
+    * {
+        box-sizing: border-box;
+    }
+
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-size: 17px;
+        line-height: 1.65;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+        color: var(--accent);
+        text-decoration-thickness: .08em;
+        text-underline-offset: .16em;
+    }
+
+    a:hover {
+        color: var(--accent-2);
+    }
+
+    a:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 3px;
+    }
+
+    .skip-link {
+        position: absolute;
+        top: -100px;
+        left: 16px;
+        z-index: 20;
+        padding: 10px 14px;
+        background: var(--card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+    }
+
+    .skip-link:focus {
+        top: 12px;
+    }
+
+    .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 28px 20px 48px;
+    }
+
+    .hero {
+        position: relative;
+        overflow: hidden;
+        padding: clamp(28px, 5vw, 52px);
+        color: var(--hero-text);
+        background:
+            radial-gradient(circle at 88% 12%, rgba(124, 58, 237, .5), transparent 30%),
+            radial-gradient(circle at 10% 90%, rgba(37, 99, 235, .45), transparent 34%),
+            linear-gradient(135deg, var(--hero-1), var(--hero-2));
+        border-radius: 24px;
+        box-shadow: var(--shadow);
+    }
+
+    .hero::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image:
+            linear-gradient(rgba(255, 255, 255, .04) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, .04) 1px, transparent 1px);
+        background-size: 38px 38px;
+        pointer-events: none;
+    }
+
+    .hero > * {
+        position: relative;
+        z-index: 1;
+    }
+
+    .kicker {
+        margin: 0 0 10px;
+        color: var(--hero-muted);
+        font-size: .78rem;
+        font-weight: 700;
+        letter-spacing: .16em;
+        text-transform: uppercase;
+    }
+
+    h1 {
+        max-width: 820px;
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 3.4rem);
+        line-height: 1.08;
+        letter-spacing: -.03em;
+    }
+
+    .lead {
+        max-width: 760px;
+        margin: 18px 0 0;
+        color: var(--hero-muted);
+        font-size: clamp(1rem, 2vw, 1.18rem);
+    }
+
+    .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 24px;
+    }
+
+    .badge {
+        padding: 5px 11px;
+        color: #fff;
+        background: rgba(255, 255, 255, .13);
+        border: 1px solid rgba(255, 255, 255, .22);
+        border-radius: 999px;
+        font-size: .78rem;
+        font-weight: 600;
+        letter-spacing: .01em;
+    }
+
+    .layout {
+        display: grid;
+        grid-template-columns: 235px minmax(0, 1fr);
+        gap: 30px;
+        margin-top: 30px;
+        align-items: start;
+    }
+
+    .toc {
+        position: sticky;
+        top: 20px;
+        padding: 18px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+    }
+
+    .toc-title {
+        margin: 0 0 8px;
+        color: var(--muted);
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+    }
+
+    .toc a {
+        display: block;
+        padding: 7px 9px;
+        color: var(--text);
+        border-radius: 8px;
+        font-size: .9rem;
+        text-decoration: none;
+    }
+
+    .toc a:hover {
+        color: var(--accent);
+        background: var(--inline-code-bg);
+    }
+
+    main {
+        min-width: 0;
+    }
+
+    section {
+        margin-bottom: 24px;
+        padding: clamp(20px, 4vw, 32px);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        box-shadow: var(--shadow);
+        scroll-margin-top: 20px;
+    }
+
+    .section-kicker {
+        margin: 0 0 4px;
+        color: var(--accent);
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+    }
+
+    h2 {
+        margin: 0 0 14px;
+        font-size: clamp(1.45rem, 3vw, 1.9rem);
+        line-height: 1.2;
+        letter-spacing: -.02em;
+    }
+
+    h3 {
+        margin: 26px 0 8px;
+        font-size: 1.12rem;
+        line-height: 1.3;
+    }
+
+    p {
+        margin: 0 0 14px;
+    }
+
+    ul,
+    ol {
+        margin: 0 0 16px;
+        padding-left: 1.35em;
+    }
+
+    li {
+        margin: .38em 0;
+    }
+
+    li > ul,
+    li > ol {
+        margin-top: .3em;
+        margin-bottom: .3em;
+    }
+
+    strong {
+        font-weight: 750;
+    }
+
+    code {
+        padding: .13em .38em;
+        color: var(--inline-code-text);
+        background: var(--inline-code-bg);
+        border-radius: 5px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        font-size: .88em;
+        overflow-wrap: anywhere;
+    }
+
+    pre {
+        margin: 16px 0;
+        padding: 17px 19px;
+        overflow-x: auto;
+        color: var(--code-text);
+        background: var(--code-bg);
+        border: 1px solid rgba(148, 163, 184, .25);
+        border-radius: 12px;
+        font-size: .9rem;
+        line-height: 1.55;
+        tab-size: 4;
+    }
+
+    pre code {
+        padding: 0;
+        color: inherit;
+        background: none;
+        border-radius: 0;
+        font-size: 1em;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+
+    .callout {
+        margin: 20px 0;
+        padding: 15px 17px 15px 19px;
+        border-left: 5px solid;
+        border-radius: 10px;
+    }
+
+    .callout p:last-child {
+        margin-bottom: 0;
+    }
+
+    .callout strong {
+        display: inline-block;
+        margin-bottom: 2px;
+    }
+
+    .callout.note {
+        background: var(--note-bg);
+        border-color: var(--note-border);
+    }
+
+    .callout.warning {
+        background: var(--warn-bg);
+        border-color: var(--warn-border);
+    }
+
+    .callout.danger {
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
+    }
+
+    .callout.tip {
+        background: var(--tip-bg);
+        border-color: var(--tip-border);
+    }
+
+    .table-wrap {
+        margin: 18px 0;
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+    }
+
+    table {
+        width: 100%;
+        min-width: 620px;
+        border-collapse: collapse;
+        font-size: .94rem;
+    }
+
+    th,
+    td {
+        padding: 11px 14px;
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid var(--border);
+    }
+
+    th {
+        background: var(--table-head);
+        font-size: .8rem;
+        font-weight: 800;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+    }
+
+    tr:last-child td {
+        border-bottom: none;
+    }
+
+    .checklist {
+        padding: 0;
+        list-style: none;
+    }
+
+    .checklist li {
+        position: relative;
+        margin: .62em 0;
+        padding-left: 31px;
+    }
+
+    .checklist li::before {
+        content: "";
+        position: absolute;
+        top: .35em;
+        left: 0;
+        width: 16px;
+        height: 16px;
+        border: 2px solid var(--accent);
+        border-radius: 4px;
+        background: transparent;
+    }
+
+    .small {
+        color: var(--muted);
+        font-size: .88rem;
+    }
+
+    .doc-links {
+        display: grid;
+        gap: 8px;
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .doc-links a {
+        display: block;
+        padding: 10px 12px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        text-decoration: none;
+    }
+
+    .doc-links a:hover {
+        border-color: var(--accent);
+    }
+
+    footer {
+        margin-top: 26px;
+        padding: 20px 4px 0;
+        color: var(--muted);
+        font-size: .86rem;
+        text-align: center;
+    }
+
+    @media (max-width: 860px) {
+        body {
+            font-size: 16px;
+        }
+
+        .layout {
+            grid-template-columns: 1fr;
+            gap: 18px;
+        }
+
+        .toc {
+            position: static;
+        }
+    }
+
+    @media print {
+        @page {
+            margin: 16mm;
+        }
+
+        body {
+            background: #fff;
+            color: #000;
+            font-size: 11pt;
+        }
+
+        .wrap {
+            max-width: none;
+            padding: 0;
+        }
+
+        .hero {
+            color: #000;
+            background: #fff;
+            border: 2px solid #000;
+            box-shadow: none;
+        }
+
+        .hero::after,
+        .toc,
+        .skip-link {
+            display: none;
+        }
+
+        .kicker,
+        .lead,
+        .badge {
+            color: #000;
+        }
+
+        .badge {
+            border-color: #000;
+        }
+
+        .layout {
+            display: block;
+            margin-top: 18px;
+        }
+
+        section {
+            break-inside: avoid;
+            margin-bottom: 14px;
+            padding: 12px 0;
+            background: #fff;
+            border: 0;
+            border-top: 1px solid #999;
+            border-radius: 0;
+            box-shadow: none;
+        }
+
+        a {
+            color: #000;
+            text-decoration: underline;
+        }
+
+        pre {
+            color: #000;
+            background: #f3f3f3;
+            border: 1px solid #999;
+            white-space: pre-wrap;
+        }
+
+        pre code {
+            white-space: pre-wrap;
+        }
+
+        .callout {
+            background: #fff;
+            border: 1px solid #666;
+            border-left-width: 5px;
+        }
+    }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#inhoud">Naar de inhoud</a>
+
+<div class="wrap">
+    <header class="hero">
+        <p class="kicker">Simterlinux · migratiehandleiding</p>
+        <h1>Deze desktop op een nieuw systeem</h1>
+        <p class="lead">Van een schone Debian sid naar dezelfde balk, sneltoetsen, vensterbeheer en donkere thema. Eén HTML-bestand, geen externe afhankelijkheden.</p>
+        <div class="badges">
+            <span class="badge">Debian sid</span>
+            <span class="badge">1 bestand</span>
+            <span class="badge">Bijgewerkt 3 december 2026</span>
+        </div>
+    </header>
+
+    <div class="layout">
+        <nav class="toc" aria-label="Inhoud">
+            <p class="toc-title">Inhoud</p>
+            <a href="#kort">Kort en snel</a>
+            <a href="#wat">Wat zit erin?</a>
+            <a href="#basis">1. Basis controleren</a>
+            <a href="#pakketten">2. Pakketten en Quickshell</a>
+            <a href="#nvidia">3. NVIDIA</a>
+            <a href="#persoonlijk">4. Persoonlijke bestanden</a>
+            <a href="#installeren">5. Installeren</a>
+            <a href="#eerste-login">6. Eerste login</a>
+            <a href="#aanpassen">7. Instellingen aanpassen</a>
+            <a href="#terugdraaien">8. Terugdraaien</a>
+            <a href="#checklist">Checklist</a>
+            <a href="#meer">Meer documentatie</a>
+        </nav>
+
+        <main id="inhoud">
+            <section id="kort">
+                <p class="section-kicker">Snel beginnen</p>
+                <h2>Kort en snel</h2>
+                <p>Simterlinux is geen complete distributie of installatie-image. De repo bevat de desktoplaag bovenop een bestaande <strong>Debian sid</strong> met X11/Wayland, LXQt en SDDM. Op een schoon systeem regel je eerst die basis, daarna de repo en pakketten, en vervolgens de onderdelen die bewust buiten de repo vallen.</p>
+
+                <div class="callout warning">
+                    <strong>Belangrijk:</strong> de snelle route hieronder werkt alleen als de Debian-basis, Quickshell en je persoonlijke bestanden kloppen. Lees de waarschuwingen verderop voordat je iets op echte hardware uitvoert.
+                </div>
+
+                <div class="callout note">
+                    <strong>Snelste route op een schone Debian sid met LXQt/SDDM:</strong>
+                    <pre><code>git clone https://github.com/simondewaal1980/simterlinux-desktop.git ~/projecten/Simterlinux
+cd ~/projecten/Simterlinux
+
+pkexec ./scripts/install-packages.sh
+sudo apt install quickshell
+
+./install.sh --dry-run
+./install.sh --system</code></pre>
+                    <p>Log daarna uit en kies bij SDDM voor <strong>Simterlinux BSPWM</strong> of <strong>Simterlinux Hyprland</strong>. Test bij voorkeur eerst in een VM of een tijdelijke gebruiker.</p>
+                </div>
+            </section>
+
+            <section id="wat">
+                <p class="section-kicker">Overzicht</p>
+                <h2>Wat neemt de repo mee, en wat niet?</h2>
+                <p>De repo installeert configuratie en scripts. De machine zelf, de desktopbasis en een aantal persoonlijke of hardwaregebonden onderdelen blijven jouw verantwoordelijkheid.</p>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Wel in de repo</th>
+                                <th>Niet in de repo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>BSPWM-, Hyprland-, Quickshell-, GTK-, Rofi- en kitty-config</td>
+                                <td>De complete Debian-/LXQt-/SDDM-basis</td>
+                            </tr>
+                            <tr>
+                                <td><code>packages.txt</code> en installatiescripts</td>
+                                <td>Quickshell zelf (staat niet in <code>packages.txt</code>)</td>
+                            </tr>
+                            <tr>
+                                <td>Sessiewrappers en <code>.desktop</code>-bestanden</td>
+                                <td>Google Chrome</td>
+                            </tr>
+                            <tr>
+                                <td>Gegenereerde thema- en sneltoetsbestanden</td>
+                                <td>Vibe Typer-AppImage</td>
+                            </tr>
+                            <tr>
+                                <td>Documentatie en terugdraaiscript</td>
+                                <td>Je persoonlijke wallpaper en <code>settings.json</code></td>
+                            </tr>
+                            <tr>
+                                <td>Installatie- en uninstallmanifest</td>
+                                <td>NVIDIA-driver, GRUB en KMS-instellingen</td>
+                            </tr>
+                            <tr>
+                                <td>LXQt blijft intact; alleen <code>Super+B</code> wordt toegevoegd</td>
+                                <td>LXQt-paneelconfig, SDDM-thema en Bluetooth-hulpscripts</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="basis">
+                <p class="section-kicker">Stap 1</p>
+                <h2>Controleer de basis</h2>
+                <p>De configuratie is getest met Debian sid, Hyprland 0.57.2, Rofi 2.0 en Quickshell 0.3.2. Op Debian stable is Hyprland waarschijnlijk te oud voor de Lua-configuratie; die vereist minimaal Hyprland 0.55.</p>
+
+                <pre><code>for p in sddm lxqt-session xorg desktop-base \
+         pipewire wireplumber network-manager bluez; do
+    dpkg -s "$p" &gt;/dev/null 2&gt;&amp;1 || echo "ontbreekt: $p"
+done
+
+Hyprland --version    # getest: 0.57.2
+rofi -v               # vereist: 2.0 of nieuwer</code></pre>
+
+                <p><code>desktop-base</code> levert de standaardwallpapers waar <code>set-wallpaper</code> en <code>hyprpaper.conf</code> van uitgaan. PipeWire, NetworkManager en BlueZ zijn nodig voor volume, netwerk en Bluetooth in de balk.</p>
+
+                <div class="callout note">
+                    <strong>Kale Debian-installatie?</strong> Kies bij de installatie de LXQt-desktoptaak, of zorg dat Xorg, SDDM, LXQt, PipeWire/WirePlumber, NetworkManager, BlueZ en <code>desktop-base</code> aanwezig zijn. Deze basis staat bewust niet in <code>packages.txt</code>.
+                </div>
+
+                <div class="callout warning">
+                    <strong>Andere distributie dan Debian?</strong> Dit is niet 1-op-1 over te nemen. De scripts gebruiken <code>apt</code>, Debian-paden, SDDM, GRUB en de NVIDIA-Debian-repository.
+                </div>
+            </section>
+
+            <section id="pakketten">
+                <p class="section-kicker">Stap 2</p>
+                <h2>Pakketten en Quickshell</h2>
+                <p>Installeer eerst de pakketten uit de repo:</p>
+
+                <pre><code>pkexec ./scripts/install-packages.sh</code></pre>
+
+                <p>Dit draait <code>apt update</code> en installeert de lijst uit <code>packages.txt</code>. Het doet geen volledige upgrade en installeert <strong>niet</strong> Quickshell, Chrome, Vibe Typer of de NVIDIA-driver.</p>
+
+                <h3>Quickshell</h3>
+                <p>In Debian sid is Quickshell beschikbaar als pakket:</p>
+
+                <pre><code>sudo apt install quickshell
+quickshell --version   # verwacht: 0.3.2</code></pre>
+
+                <p>Deze machine heeft daarnaast een handmatige kopie in <code>~/.local/opt/quickshell</code> met een wrapper in <code>~/.local/bin/quickshell</code>. Die staat niet in de repo. Wil je die kopie hergebruiken, kopieer dan de <strong>hele map én de wrapper</strong>.</p>
+
+                <div class="callout warning">
+                    <strong>Wrapper niet vergeten:</strong> de wrapper zet <code>LD_LIBRARY_PATH</code> en <code>QML_IMPORT_PATH</code>. Zonder wrapper mist de binary bijvoorbeeld <code>libcpptrace.so.1</code>. Heb je het Debian-pakket geïnstalleerd, laat de oude wrapper dan weg: <code>~/.local/bin</code> gaat vóór <code>/usr/bin</code>.
+                </div>
+
+                <p>Controleer ook of de standaardwallpapers aanwezig zijn en of Chrome bestaat als je <code>Super+B</code> wilt gebruiken:</p>
+
+                <pre><code>dpkg -s desktop-base &gt;/dev/null 2&gt;&amp;1 || sudo apt install desktop-base
+command -v google-chrome-stable</code></pre>
+            </section>
+
+            <section id="nvidia">
+                <p class="section-kicker">Stap 3</p>
+                <h2>NVIDIA — alleen als dat nodig is</h2>
+                <p>De repo is afgestemd op een NVIDIA RTX 3060 met driver 620.70.10 en deze kernelparameters:</p>
+
+                <pre><code>nvidia_drm.modeset=1 nvidia_drm.fbdev=0</code></pre>
+
+                <p><code>scripts/install-nvidia-driver.sh</code> is een herstel- en upgradescript voor deze specifieke machine: het pint driver 620, gebruikt de NVIDIA CUDA-repository voor Debian 13 en wijzigt GRUB en initramfs.</p>
+
+                <div class="callout danger">
+                    <strong>Draai dit script niet blind op nieuwe hardware.</strong> Het is geen algemene NVIDIA-installer. Op een andere GPU, driver of distributie kan het juist schade doen.
+                </div>
+
+                <ul>
+                    <li><strong>Zelfde hardware:</strong> je kunt de bestaande NVIDIA-stappen en <a href="https://github.com/simondewaal1980/simterlinux-desktop/blob/main/docs/nvidia-status.md">docs/nvidia-status.md</a> volgen.</li>
+                    <li><strong>AMD of Intel:</strong> sla het NVIDIA-script over en verwijder of neutraliseer de NVIDIA-regels in <code>config/hypr/conf.d/environment.lua</code>: <code>LIBVA_DRIVER_NAME</code>, <code>__GLX_VENDOR_LIBRARY_NAME</code>, <code>GBM_BACKEND</code>, <code>NVD_BACKEND</code>, G-Sync en VRR.</li>
+                    <li><strong>Nieuwe NVIDIA-machine:</strong> laat Debian of de fabrikant de juiste driver regelen en zorg alleen voor KMS. Bij Secure Boot moet je de DKMS-module ondertekenen en MOK enrollen; dat regelt dit script niet.</li>
+                </ul>
+
+                <p>Controleer na de NVIDIA-installatie:</p>
+
+                <pre><code>cat /sys/module/nvidia_drm/parameters/modeset   # Y
+cat /sys/module/nvidia_drm/parameters/fbdev     # N
+nvidia-smi --query-gpu=driver_version --format=csv,noheader</code></pre>
+            </section>
+
+            <section id="persoonlijk">
+                <p class="section-kicker">Stap 4</p>
+                <h2>Neem persoonlijke bestanden mee</h2>
+                <p>De repo bevat alleen de configuratie, niet je persoonlijke keuzes. Wil je dezelfde look en instellingen, neem dan deze bestanden mee:</p>
+
+                <ul>
+                    <li><strong><code>~/.config/simterlinux/settings.json</code></strong> — kopieer dit en pas het <code>wallpaper</code>-pad aan naar een bestand dat op de nieuwe machine bestaat.</li>
+                    <li><strong><code>palette.json</code></strong> — optioneel. Kopieer je hem mee, dan zijn de kleuren meteen gelijk; anders wordt het palet opnieuw uit de wallpaper gegenereerd.</li>
+                    <li><strong><code>keybinds.json</code></strong> — alleen nodig als je die op de oude machine hebt aangepast. Op deze machine bestaat hij niet, dus de standaardsneltoetsen gelden.</li>
+                    <li><strong>Je wallpaperbestand</strong> — dat staat buiten de repo.</li>
+                    <li><strong>Google Chrome</strong> — nodig voor <code>Super+B</code>; de sneltoets start <code>google-chrome-stable</code>.</li>
+                    <li><strong>Vibe Typer</strong> — optioneel. Plaats de AppImage op <code>~/Appimages/VibeTyper.AppImage</code> of stel <code>SIMTER_VIBETYPER</code> in. Zonder AppImage wordt hij overgeslagen.</li>
+                    <li><strong>LXQt Bluetooth-hulpscripts</strong> — alleen nodig voor de Bluetooth-knop in het LXQt-paneel. De popup in de Simterlinux-balk werkt via <code>bluetoothctl</code>.</li>
+                    <li><strong>LXQt-paneel en SDDM-thema</strong> — zitten niet in de repo. Kopieer <code>~/.config/lxqt</code> en <code>~/.config/pcmanfm-qt</code> apart als je die ook wilt meenemen.</li>
+                </ul>
+
+                <div class="callout tip">
+                    <strong>Gegenereerde mappen:</strong> de <code>generated/</code>-mappen in de repo zijn gitignored; een verse clone bevat ze niet. De installer vult ze opnieuw met <code>simter-wm-settings</code>, <code>simter-keybinds</code> en <code>simter-theme</code>.
+                </div>
+            </section>
+
+            <section id="installeren">
+                <p class="section-kicker">Stap 5</p>
+                <h2>Installeer Simterlinux</h2>
+
+                <pre><code>./install.sh --dry-run
+./install.sh --system</code></pre>
+
+                <ul>
+                    <li><code>./install.sh</code> maakt standaard <strong>symlinks</strong> naar de repo. Een wijziging in de repo is dan meteen actief.</li>
+                    <li><code>./install.sh --copy --system</code> maakt een <strong>zelfstandige kopie</strong>; handig als de repo daarna mag verhuizen.</li>
+                    <li><code>--system</code> laat via sudo de sessiebestanden in <code>/usr/local/share/{xsessions,wayland-sessions}</code> zetten, waar SDDM ze leest. De rest draait als je eigen gebruiker.</li>
+                    <li>De installer maakt back-ups in <code>~/.local/state/simterlinux/install/backup-&lt;datum&gt;/</code> en schrijft een manifest.</li>
+                    <li>De LXQt-configuratie blijft intact; alleen de gemarkeerde <code>Super+B</code>-sneltoets wordt toegevoegd.</li>
+                </ul>
+
+                <div class="callout note">
+                    <strong>PATH controleren:</strong> zorg dat <code>~/.local/bin</code> in je <code>PATH</code> staat. Na het inloggen doet Debian dat meestal automatisch; test anders even met <code>command -v simter-keybinds</code>.
+                </div>
+            </section>
+
+            <section id="eerste-login">
+                <p class="section-kicker">Stap 6</p>
+                <h2>Eerste login en controle</h2>
+                <p>Log opnieuw in en kies de gewenste sessie. Test de balk eventueel apart:</p>
+
+                <pre><code>SIMTER_TEST=1 quickshell -c simter-bar</code></pre>
+
+                <p>Controleer daarna:</p>
+
+                <pre><code>Hyprland --verify-config -c ~/.config/hypr/hyprland.lua
+simter-keybinds --json
+simter-set-wallpaper --current</code></pre>
+
+                <div class="callout warning">
+                    <strong>Geen Simterlinux-item bij SDDM?</strong> Zonder <code>--system</code> komen de sessiebestanden in <code>~/.local/share/...</code>, die SDDM niet leest. De bestaande <code>bspwm</code>- en <code>hyprland</code>-items werken wel met de geïnstalleerde configuratie. Voor eigen SDDM-items gebruik je <code>./install.sh --system</code>.
+                </div>
+
+                <p>Verschijnt de balk niet? Controleer de koppelingen en start handmatig:</p>
+
+                <pre><code>ls -l ~/.config/quickshell
+quickshell -c simter-bar</code></pre>
+            </section>
+
+            <section id="aanpassen">
+                <p class="section-kicker">Stap 7</p>
+                <h2>Pas de machinespecifieke instellingen aan</h2>
+                <p>Deze standaardwaarden zijn op de oude machine afgestemd. Controleer ze op de nieuwe hardware:</p>
+
+                <ul>
+                    <li><strong>Schaal:</strong> 150% is afgestemd op een 4K-scherm. Op een 1080p-scherm is dat te groot. Wijzig <code>appearance.scaling</code> en <code>wm.hyprland.scale</code> via <strong>Instellingen → Systeem/Hyprland</strong>, of in <code>settings.json</code>, en log opnieuw in.</li>
+                    <li><strong>Toetsenbord:</strong> Hyprland staat op <code>kb_layout = "us"</code> in <code>config/hypr/conf.d/input.lua</code>. Zet dat op <code>"nl"</code> als je een Nederlandse indeling wilt. BSPWM en LXQt volgen de systeemindeling.</li>
+                    <li><strong>Weer:</strong> de coördinaten staan op Eindhoven; pas <code>weather.latitude</code> en <code>weather.longitude</code> aan in <code>settings.json</code>.</li>
+                    <li><strong>Wallpaper:</strong> kies een bestaand bestand via de instellingenwidget of <code>settings.json</code>.</li>
+                    <li><strong>Monitor:</strong> de catch-all in <code>hyprland.lua</code> schaalt elke monitor naar 150%; een vaste connector is alleen nodig als je die expliciet wilt.</li>
+                </ul>
+
+                <div class="callout tip">
+                    <strong>Tip:</strong> draai na het aanpassen van <code>settings.json</code> eventueel <code>simter-wm-settings --write</code> en <code>simter-theme</code>, of gebruik gewoon de instellingenwidget in de balk.
+                </div>
+            </section>
+
+            <section id="terugdraaien">
+                <p class="section-kicker">Stap 8</p>
+                <h2>Terugdraaien</h2>
+                <p>De installer bewaart vervangen bestanden, dus je kunt terug naar de oude situatie:</p>
+
+                <pre><code>./uninstall.sh --dry-run
+./uninstall.sh
+sudo ./uninstall.sh --system    # ook de systeembrede sessiebestanden
+./uninstall.sh --purge          # ook settings.json, palette.json, keybinds.json en cache</code></pre>
+
+                <p>De back-upmap blijft na het terugdraaien staan.</p>
+            </section>
+
+            <section id="checklist">
+                <p class="section-kicker">Controle</p>
+                <h2>Checklist</h2>
+                <ul class="checklist">
+                    <li>Debian sid met X11/Wayland, LXQt, SDDM en de benodigde basisdiensten</li>
+                    <li>Repo gecloneerd of gekopieerd naar de nieuwe machine</li>
+                    <li><code>packages.txt</code> geïnstalleerd via <code>install-packages.sh</code></li>
+                    <li>Quickshell 0.3.2 beschikbaar in <code>PATH</code></li>
+                    <li>NVIDIA/KMS gecontroleerd, of NVIDIA-stappen bewust overgeslagen</li>
+                    <li><code>settings.json</code>, wallpaper en eventueel <code>palette.json</code> overgezet</li>
+                    <li><code>install.sh --dry-run</code> en daarna <code>install.sh --system</code> uitgevoerd</li>
+                    <li>Uitgelogd, sessie gekozen en de balk getest</li>
+                    <li>Schaal, toetsenbord, weer en wallpaper aangepast</li>
+                    <li>Terugdraaien getest of de back-uplocatie genoteerd</li>
+                </ul>
+            </section>
+
+            <section id="meer">
+                <p class="section-kicker">Naslag</p>
+                <h2>Meer documentatie</h2>
+                <ul class="doc-links">
+                    <li><a href="https://github.com/simondewaal1980/simterlinux-desktop/blob/main/README.md">README — overzicht, vereisten en probleemoplossing</a></li>
+                    <li><a href="https://github.com/simondewaal1980/simterlinux-desktop/blob/main/docs/install.md">docs/install.md — installeren, sessiekeuze en terugdraaien</a></li>
+                    <li><a href="https://github.com/simondewaal1980/simterlinux-desktop/blob/main/docs/nvidia-status.md">docs/nvidia-status.md — NVIDIA 620, KMS en het zwarte-scherm-incident</a></li>
+                    <li><a href="https://github.com/simondewaal1980/simterlinux-desktop/blob/main/docs/hyprland.md">docs/hyprland.md — Hyprland-config, monitor en autostart</a></li>
+                    <li><a href="https://github.com/simondewaal1980/simterlinux-desktop/blob/main/docs/theming.md">docs/theming.md — één donker thema voor GTK, Qt en de balk</a></li>
+                    <li><a href="https://github.com/simondewaal1980/simterlinux-desktop/blob/main/docs/rofi.md">docs/rofi.md — Rofi-menu's en sneltoetsen</a></li>
+                </ul>
+            </section>
+        </main>
+    </div>
+
+    <footer>
+        <p>Simterlinux · migratiehandleiding · 3 december 2026</p>
+        <p>Eén zelfstandig HTML-bestand zonder externe stylesheets, scripts of afbeeldingen.</p>
+    </footer>
+</div>
+</body>
+</html>
