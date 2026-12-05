@@ -1,6 +1,6 @@
 # Simterlinux — voortgang
 
-Laatst bijgewerkt: 2026-12-03
+Laatst bijgewerkt: 2026-12-05
 Status: **stap 0 t/m 11 klaar; stap 12 in uitvoering; stap 13 en 14 klaar;
 sneltoetseneditor toegevoegd**.
 Stap 2 t/m 7 zijn op
@@ -1196,3 +1196,18 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   gaps 7/14, rand 3 en rounding 12 live om daarna de oorspronkelijke waarden
   te herstellen. `hyprctl configerrors` is leeg en `Hyprland --verify-config`
   geeft `config ok`.
+- 2026-12-05: de volumewidget kan nu ook de audiobron kiezen, zowel voor
+  afspelen (sink) als opnemen (source). De popup heeft tabbladen
+  **Afspelen** en **Opnemen** met per richting een volumeschuif, mute-knop en
+  apparatenlijst. `lib/AudioChannel.qml` bundelt de PipeWire/wpctl-logica per
+  richting; `bar/Volume.qml` toont de lijst uit `Pipewire.nodes` en zet de
+  standaard via `preferredDefaultAudioSink`/`preferredDefaultAudioSource`.
+  De balkknop blijft het uitvoervolume tonen en scrollen regelt nog steeds
+  de uitvoer. IPC kreeg `selectAudioDevice`, `setVolumeTab`,
+  `setInputVolumePercent` en `toggleInputMute`; `volumeInfo` meldt nu beide
+  richtingen en apparaat-ID's. Getest in de draaiende Hyprland-sessie:
+  wisselen naar de EDIFIER-sink en de C01U-microfoonbron wijzigde
+  `pactl get-default-sink`/`-source` direct, volumewijzigingen en mute op de
+  bron werkten via `wpctl`, de popup toonde 4 uitvoer- en 3 invoerapparaten
+  zonder QML-fouten en de oorspronkelijke standaardapparaten en volumes zijn
+  daarna hersteld. README en `docs/architecture.md` zijn bijgewerkt.

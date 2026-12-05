@@ -108,8 +108,24 @@ ShellRoot {
             bar.setVolumePercent(percent);
         }
 
+        function setInputVolumePercent(percent: int) {
+            bar.setInputVolumePercent(percent);
+        }
+
         function toggleMute() {
             bar.toggleMute();
+        }
+
+        function toggleInputMute() {
+            bar.toggleInputMute();
+        }
+
+        function selectAudioDevice(id: int) {
+            bar.selectAudioDevice(id);
+        }
+
+        function setVolumeTab(tab: int) {
+            bar.setVolumeTab(tab);
         }
 
         function refreshNetwork() {

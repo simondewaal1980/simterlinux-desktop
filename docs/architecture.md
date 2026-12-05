@@ -85,14 +85,16 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | `bar/Tray.qml` | System tray via SNI (`Quickshell.Services.SystemTray`), met activeren, menu en scrollen. |
 | `bar/Weather.qml` | Compact weer voor Eindhoven; Open-Meteo met cache. |
 | `bar/Updates.qml` | Aantal apt-updates en security-updates; popup met pakketlijst. |
-| `bar/Volume.qml` | PipeWire-volume via `Quickshell.Services.Pipewire`, fallback `wpctl`. |
+| `bar/Volume.qml` | Volume, mute en apparaatkeuze voor afspelen en opnemen via `Quickshell.Services.Pipewire`, fallback `wpctl`. |
 | `bar/Network.qml` | Netwerkstatus via `Quickshell.Networking`, fallback `nmcli`/`ip`. |
 | `bar/PowerMenu.qml` | Popup met lock/suspend/logout/reboot/shutdown, met bevestiging. |
 | `bar/SettingsPopup.qml` | Instellingen in tabs: Thema, Balk, Sneltoetsen, BSPWM, Hyprland, Systeem. |
 | `bar/KeybindsTab.qml` | Sneltoetsenoverzicht en bewerkvenster; roept `simter-keybinds` aan. |
 
-Fallbacks: `Volume` gebruikt PipeWire en schakelt per sink over op `wpctl`
-als de node geen eigen volume meldt (zoals bluetooth-routes); `Network`
+Fallbacks: `Volume` gebruikt PipeWire en schakelt per sink/source over op
+`wpctl` als de node geen eigen volume meldt (zoals bluetooth-routes); de
+apparatenlijst en standaardkeuze komen uit `Pipewire.nodes` en
+`preferredDefaultAudioSink`/`preferredDefaultAudioSource`. `Network`
 gebruikt `Quickshell.Networking` en valt terug op `nmcli` + `ip`; `PowerMenu`
 weigert acties in testmodus en kan met `SIMTER_POWER_DRYRUN=1` alleen loggen.
 
@@ -103,6 +105,7 @@ weigert acties in testmodus en kan met `SIMTER_POWER_DRYRUN=1` alleen loggen.
 | `lib/Theme.qml` | Singleton met kleurrollen, afstanden, radius en typografie. Leest `palette.json`, valt terug op het statische donkere palet. |
 | `lib/Config.qml` | Singleton die `settings.json` leest/schrijft, waarden valideert en wijzigingen signaleert. |
 | `lib/Palette.qml` | Leidt met `ColorQuantizer` een palet af uit de wallpaper en schrijft `palette.json`. |
+| `lib/AudioChannel.qml` | Volume/mute voor één audiorichting (sink of source), met `wpctl`-terugval. |
 | `lib/BluetoothPopup.qml` | Gedeelde versie van de bestaande Bluetooth-widget, gebruikt door de balk én de losse LXQt-host. |
 
 ### Backends

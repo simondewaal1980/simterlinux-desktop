@@ -11,8 +11,9 @@ dezelfde wallpaper/palet-engine.
   worden toegevoegd.
 - **BSPWM** is de X11-sessie met tegelindeling, picom en sxhkd.
 - **Hyprland** is de Wayland-sessie met dezelfde indeling en sneltoetsen.
-- De **balk** (Quickshell) toont werkbladen, klok, weer, updates, volume,
-  netwerk, systeemvak, Bluetooth, instellingen en het powermenu.
+- De **balk** (Quickshell) toont werkbladen, klok, weer, updates, volume
+  (afspelen en opnemen), netwerk, systeemvak, Bluetooth, instellingen en het
+  powermenu.
 - **GTK en Qt** delen hetzelfde donkere thema: de balk, GTK3/GTK4-apps en
   Qt-apps nemen de kleuren uit de wallpaper over.
 
@@ -136,7 +137,7 @@ De balk staat standaard **bovenaan**, zwevend, 34 px hoog met 8 px marge en
 | Klok | tijd en datum |
 | Weer | klik voor details; Eindhoven via Open-Meteo, verversing elke 15 minuten |
 | Updates | klik voor de apt-teller en pakketlijst; verversknop en kitty-updater |
-| Volume | klik voor slider/mute, scrollen past het volume aan |
+| Volume | klik voor volume, mute en apparaatkeuze (afspelen/opnemen); scrollen past het uitvoervolume aan |
 | Netwerk | klik voor verbinding, interface en adres |
 | Systeemvak | SNI-iconen; klik om te activeren, rechtsklik voor het menu |
 | Bluetooth | gedeelde popup met status, zoeken en apparaten |

@@ -206,11 +206,27 @@ PanelWindow {
     }
 
     function setVolumePercent(percent) {
-        volume.setVolume(Number(percent) / 100);
+        volume.setVolumePercent(percent);
+    }
+
+    function setInputVolumePercent(percent) {
+        volume.setInputVolumePercent(percent);
     }
 
     function toggleMute() {
         volume.toggleMute();
+    }
+
+    function toggleInputMute() {
+        volume.toggleInputMute();
+    }
+
+    function selectAudioDevice(id) {
+        return volume.selectDeviceById(id);
+    }
+
+    function setVolumeTab(tab) {
+        volume.setTab(tab);
     }
 
     function refreshNetwork() {
@@ -293,11 +309,21 @@ PanelWindow {
 
     function volumeInfo() {
         const info = JSON.stringify({
-            percent: volume.percent,
-            muted: volume.muted,
-            device: volume.deviceName,
-            source: volume.pipewireUsable ? "pipewire" : "wpctl",
-            error: volume.fallbackError
+            percent: volume.outputPercent,
+            muted: volume.outputMuted,
+            device: volume.outputDeviceName,
+            sinkId: volume.sink ? volume.sink.id : null,
+            inputPercent: volume.input.percent,
+            inputMuted: volume.input.muted,
+            inputDevice: volume.inputDeviceName,
+            sourceId: volume.source ? volume.source.id : null,
+            tab: volume.recording ? "opnemen" : "afspelen",
+            sinks: volume.sinkList.length,
+            sources: volume.sourceList.length,
+            source: volume.output.pipewireUsable ? "pipewire" : "wpctl",
+            inputSource: volume.input.pipewireUsable ? "pipewire" : "wpctl",
+            error: volume.output.error,
+            inputError: volume.input.error
         });
         console.info("Simterlinux volume-info: " + info);
         return info;

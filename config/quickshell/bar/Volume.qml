@@ -1,14 +1,17 @@
-// Volume voor de balk.
+// Geluid voor de balk: afspelen en opnemen.
 //
-// Primair via Quickshell.Services.Pipewire: de standaardaudiosink levert
-// volume en mute-status rechtstreeks uit PipeWire. Als die module niet
-// beschikbaar of niet klaar is, valt de widget terug op `wpctl` (WirePlumber):
-// elke 2 seconden `wpctl get-volume`, en wijzigingen via `wpctl set-volume` /
-// `wpctl set-mute`. Zo werkt de widget ook als de Quickshell-binding met
-// PipeWire (nog) geen nodes ziet.
+// De balk toont volume en mute van de standaarduitvoer. Klik opent een popup
+// met twee tabbladen: Afspelen en Opnemen. Beide tabbladen hebben een
+// volumeschuif, een mute-knop en een lijst met beschikbare apparaten. Een klik
+// op een apparaat maakt het de standaard-sink of -source.
 //
-// Klik op het icoon opent de popup met een schuifregelaar en een mute-knop;
-// scrollen op het balkicoon past het volume met 5% aan.
+// Volume en mute lopen via Quickshell.Services.Pipewire als de node een
+// bruikbaar volume meldt; anders via wpctl. De apparaatlijst komt uit
+// Pipewire.nodes en het kiezen van een standaardapparaat uit
+// Pipewire.preferredDefaultAudioSink/Source. Zo werkt de widget ook als de
+// Quickshell-binding met PipeWire geen volumewaarden levert.
+//
+// Scrollen op het balkicoon past het uitvoervolume met 5% aan.
 
 import QtQuick
 import Quickshell
@@ -21,48 +24,45 @@ Item {
 
     property var popupGroup: null
 
-    // PipeWire rechtstreeks. Op sommige routes (bijvoorbeeld bluetooth) levert
-    // de node geen eigen volume en meldt Quickshell 0 terwijl WirePlumber via
-    // de route wel een volume kent. In dat geval is wpctl de bron.
+    // 0 = afspelen, 1 = opnemen.
+    property int tab: 0
+
     readonly property var sink: Pipewire.defaultAudioSink
-    readonly property bool usingPipewire: Pipewire.ready
-        && root.sink !== null && root.sink !== undefined
-        && root.sink.audio !== null && root.sink.audio !== undefined
-    readonly property bool pipewireUsable: root.usingPipewire
-        && (root.sink.audio.muted || Number(root.sink.audio.volume) > 0.001)
+    readonly property var source: Pipewire.defaultAudioSource
 
-    // Terugval via wpctl.
-    property bool fallbackSeen: false
-    property real fallbackVolume: 0.5
-    property bool fallbackMuted: false
-    property string fallbackError: ""
-    property string lastLogged: ""
-    property var wpctlQueue: []
-    property real pollStartedAt: 0
-    property real lastSetAt: 0
+    readonly property var output: outputChannel
+    readonly property var input: inputChannel
 
-    readonly property real volume: root.pipewireUsable
-        ? root.clamp(root.sink.audio.volume)
-        : root.clamp(root.fallbackVolume)
-    readonly property bool muted: root.pipewireUsable
-        ? root.sink.audio.muted
-        : (root.fallbackSeen && root.fallbackMuted)
-    readonly property int percent: Math.round(root.volume * 100)
+    readonly property var sinkList: root.buildDevices(true)
+    readonly property var sourceList: root.buildDevices(false)
+    readonly property var devices: root.tab === 1 ? root.sourceList : root.sinkList
 
-    readonly property string deviceName: root.usingPipewire
-        ? (root.sink.description || root.sink.nickname || root.sink.name
-            || "Standaarduitvoer")
-        : "Standaarduitvoer"
+    readonly property var channel: root.tab === 1 ? root.input : root.output
+    readonly property bool recording: root.tab === 1
 
-    readonly property string iconName: {
-        if (root.muted || root.percent === 0)
+    readonly property int percent: root.channel.percent
+    readonly property bool muted: root.channel.muted
+    readonly property real volume: root.channel.volume
+    readonly property bool pipewireUsable: root.channel.pipewireUsable
+    readonly property string fallbackError: root.channel.error
+
+    readonly property int outputPercent: root.output.percent
+    readonly property bool outputMuted: root.output.muted
+    readonly property string outputDeviceName: root.nodeLabel(root.sink)
+    readonly property string inputDeviceName: root.nodeLabel(root.source)
+
+    readonly property string deviceName: root.nodeLabel(root.channel.node)
+    readonly property string outputIconName: {
+        if (root.outputMuted || root.outputPercent === 0)
             return "audio-volume-muted";
-        if (root.percent < 34)
+        if (root.outputPercent < 34)
             return "audio-volume-low";
-        if (root.percent < 67)
+        if (root.outputPercent < 67)
             return "audio-volume-medium";
         return "audio-volume-high";
     }
+    readonly property string iconName: root.recording
+        ? "audio-input-microphone" : root.outputIconName
 
     readonly property string statusText: {
         if (root.muted)
@@ -78,68 +78,112 @@ Item {
             popup.close();
     }
 
-    function clamp(value) {
-        const number = Number(value);
-        if (!isFinite(number))
-            return 0;
-        return Math.max(0, Math.min(1, number));
+    // ------------------------------------------------------------ apparaten
+
+    function nodeLabel(node) {
+        if (node === null || node === undefined)
+            return root.recording ? "Standaardmicrofoon" : "Standaarduitvoer";
+        const description = String(node.description || "").trim();
+        if (description.length > 0)
+            return description;
+        const nickname = String(node.nickname || "").trim();
+        if (nickname.length > 0)
+            return nickname;
+        const name = String(node.name || "").trim();
+        return name.length > 0
+            ? name
+            : (root.recording ? "Standaardmicrofoon" : "Standaarduitvoer");
+    }
+
+    function buildDevices(sinks) {
+        const values = Pipewire.nodes && Pipewire.nodes.values
+            ? Pipewire.nodes.values : [];
+        const out = [];
+        for (let i = 0; i < values.length; ++i) {
+            const node = values[i];
+            if (node === null || node === undefined || !node.audio)
+                continue;
+            // Alleen echte audio-sinks of -sources; monitorbronnen zijn de
+            // weergave van een sink en horen niet bij de microfoonkeuze.
+            if (Boolean(node.isSink) !== Boolean(sinks))
+                continue;
+            if (!sinks && /\.monitor$/.test(String(node.name || "")))
+                continue;
+            out.push(node);
+        }
+        out.sort(function(a, b) {
+            return root.nodeLabel(a).localeCompare(root.nodeLabel(b));
+        });
+        return out;
+    }
+
+    function isCurrentDevice(node) {
+        const current = node && node.isSink ? root.sink : root.source;
+        return current !== null && current !== undefined
+            && node !== null && node !== undefined
+            && Number(current.id) === Number(node.id);
+    }
+
+    function selectDevice(node) {
+        if (node === null || node === undefined)
+            return;
+
+        if (node.isSink)
+            Pipewire.preferredDefaultAudioSink = node;
+        else
+            Pipewire.preferredDefaultAudioSource = node;
+
+        // De volumewidget leest @DEFAULT_AUDIO_SINK@/@DEFAULT_AUDIO_SOURCE@;
+        // ververs direct na de wissel ook de wpctl-terugval.
+        root.output.refreshSoon(0);
+        root.input.refreshSoon(0);
+    }
+
+    function selectDeviceById(id) {
+        const wanted = Number(id);
+        const values = Pipewire.nodes && Pipewire.nodes.values
+            ? Pipewire.nodes.values : [];
+        for (let i = 0; i < values.length; ++i) {
+            if (Number(values[i].id) === wanted) {
+                root.selectDevice(values[i]);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------- bediening
+
+    function setTab(index) {
+        root.tab = Number(index) === 1 ? 1 : 0;
     }
 
     function setVolume(value) {
-        const target = root.clamp(value);
+        root.output.setVolume(value);
+    }
 
-        if (root.pipewireUsable) {
-            root.sink.audio.volume = target;
-            if (root.sink.audio.muted)
-                root.sink.audio.muted = false;
-            return;
-        }
+    function setVolumePercent(percent) {
+        root.setVolume(Number(percent) / 100);
+    }
 
-        root.fallbackVolume = target;
-        root.fallbackMuted = false;
-        root.fallbackSeen = true;
-        root.lastSetAt = Date.now();
-        root.runWpctl(["set-volume", "@DEFAULT_AUDIO_SINK@", target.toFixed(2)]);
-        root.runWpctl(["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
+    function setInputVolume(value) {
+        root.input.setVolume(value);
+    }
+
+    function setInputVolumePercent(percent) {
+        root.setInputVolume(Number(percent) / 100);
     }
 
     function nudge(delta) {
-        root.setVolume(root.volume + delta);
+        root.setVolume(root.output.volume + delta);
     }
 
     function toggleMute() {
-        if (root.pipewireUsable) {
-            root.sink.audio.muted = !root.sink.audio.muted;
-            return;
-        }
-
-        const nextMuted = !(root.fallbackSeen && root.fallbackMuted);
-        root.fallbackMuted = nextMuted;
-        root.fallbackSeen = true;
-        root.lastSetAt = Date.now();
-        root.runWpctl(["set-mute", "@DEFAULT_AUDIO_SINK@", nextMuted ? "1" : "0"]);
+        root.output.toggleMute();
     }
 
-    function refreshFallback() {
-        if (root.pipewireUsable || volumeProc.running
-                || actionProc.running || root.wpctlQueue.length > 0)
-            return;
-        root.pollStartedAt = Date.now();
-        volumeProc.running = true;
-    }
-
-    function runWpctl(args) {
-        root.wpctlQueue = root.wpctlQueue.concat([args]);
-        root.pumpWpctl();
-    }
-
-    function pumpWpctl() {
-        if (actionProc.running || root.wpctlQueue.length === 0)
-            return;
-        const next = root.wpctlQueue[0];
-        root.wpctlQueue = root.wpctlQueue.slice(1);
-        actionProc.command = ["wpctl"].concat(next);
-        actionProc.running = true;
+    function toggleInputMute() {
+        root.input.toggleMute();
     }
 
     function togglePopup() {
@@ -150,74 +194,20 @@ Item {
         popup.close();
     }
 
-    // ---------------------------------------------------------------- wpctl
+    // --------------------------------------------------------------- kanalen
 
-    Process {
-        id: volumeProc
-        command: ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]
-
-        stdout: StdioCollector {
-            id: volumeOut
-            waitForEnd: true
-            onStreamFinished: {
-                const text = volumeOut.text.trim();
-                const match = text.match(/^Volume:\s*([0-9]*\.?[0-9]+)(\s*\[MUTED\])?/);
-                if (!match) {
-                    root.fallbackError = text.length > 0
-                        ? "Onbekende wpctl-uitvoer" : "Geen standaarduitvoer";
-                    return;
-                }
-
-                // Een uitlezing die vóór een volume-/mute-wijziging begon mag
-                // die wijziging niet overschrijven.
-                if (root.pollStartedAt < root.lastSetAt)
-                    return;
-
-                root.fallbackError = "";
-                root.fallbackSeen = true;
-                root.fallbackVolume = root.clamp(Number(match[1]));
-                root.fallbackMuted = Boolean(match[2]);
-
-                const summary = (root.fallbackMuted ? "gedempt" : root.percent + "%");
-                if (summary !== root.lastLogged) {
-                    root.lastLogged = summary;
-                    console.info("Simterlinux volume: " + summary + " · wpctl");
-                }
-            }
-        }
-
-        onExited: function(code) {
-            if (code !== 0)
-                root.fallbackError = "wpctl is niet beschikbaar";
-        }
+    Lib.AudioChannel {
+        id: outputChannel
+        node: root.sink
+        isSource: false
+        active: root.visible
     }
 
-    Process {
-        id: actionProc
-        onExited: pumpTimer.start()
-    }
-
-    Timer {
-        id: pumpTimer
-        interval: 0
-        onTriggered: {
-            root.pumpWpctl();
-            refreshSoon.restart();
-        }
-    }
-
-    Timer {
-        id: refreshSoon
-        interval: 180
-        onTriggered: root.refreshFallback()
-    }
-
-    Timer {
-        interval: 2000
-        repeat: true
-        running: !root.pipewireUsable
-        triggeredOnStart: true
-        onTriggered: root.refreshFallback()
+    Lib.AudioChannel {
+        id: inputChannel
+        node: root.source
+        isSource: true
+        active: root.visible
     }
 
     // -------------------------------------------------------------- balkknop
@@ -238,14 +228,14 @@ Item {
                 height: Lib.Theme.iconSize
                 sourceSize: Qt.size(Lib.Theme.iconSize, Lib.Theme.iconSize)
                 fillMode: Image.PreserveAspectFit
-                source: Quickshell.iconPath(root.iconName, root.iconName)
-                opacity: root.muted ? 0.6 : 1
+                source: Quickshell.iconPath(root.outputIconName, root.outputIconName)
+                opacity: root.outputMuted ? 0.6 : 1
             }
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.percent + "%"
-                color: root.muted ? Lib.Theme.textMuted : Lib.Theme.text
+                text: root.outputPercent + "%"
+                color: root.outputMuted ? Lib.Theme.textMuted : Lib.Theme.text
                 font.pixelSize: Lib.Theme.fontSizeSmall
             }
         }
@@ -263,8 +253,8 @@ Item {
     Lib.PopupBase {
         id: popup
         exclusiveGroup: root.popupGroup
-        implicitWidth: 340
-        implicitHeight: 224
+        implicitWidth: 360
+        implicitHeight: 410
         padding: 0
 
         Item {
@@ -290,6 +280,7 @@ Item {
                         width: 19
                         height: 19
                         fillMode: Image.PreserveAspectFit
+                        opacity: root.muted ? 0.6 : 1
                         source: Quickshell.iconPath(root.iconName, root.iconName)
                     }
                 }
@@ -299,7 +290,7 @@ Item {
                     anchors.leftMargin: 11
                     anchors.top: parent.top
                     anchors.topMargin: 9
-                    text: "Volume"
+                    text: "Geluid"
                     color: Lib.Theme.text
                     font.pixelSize: 15
                     font.bold: true
@@ -310,9 +301,11 @@ Item {
                     anchors.leftMargin: 11
                     anchors.top: parent.top
                     anchors.topMargin: 29
-                    width: parent.width - headerIcon.width - 80
+                    anchors.right: closeBtn.left
+                    anchors.rightMargin: 10
                     elide: Text.ElideRight
-                    text: root.deviceName
+                    text: (root.recording ? "Opnemen · " : "Afspelen · ")
+                        + root.deviceName
                     color: Lib.Theme.textMuted
                     font.pixelSize: 10
                 }
@@ -354,13 +347,118 @@ Item {
                 }
             }
 
+            // ---- tabbladen
+
+            Item {
+                id: tabs
+                x: 16
+                y: 64
+                width: parent.width - 32
+                height: 30
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 7
+                    color: Lib.Theme.alpha(Lib.Theme.surfaceAlt, 0.85)
+                    border.width: 1
+                    border.color: Lib.Theme.border
+                }
+
+                Rectangle {
+                    x: root.tab === 0 ? 1 : parent.width / 2
+                    y: 1
+                    width: parent.width / 2 - 1
+                    height: parent.height - 2
+                    radius: 6
+                    color: Lib.Theme.alpha(Lib.Theme.accent, 0.22)
+                    border.width: 1
+                    border.color: Lib.Theme.alpha(Lib.Theme.accent, 0.45)
+
+                    Behavior on x {
+                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                    }
+                }
+
+                Row {
+                    anchors.fill: parent
+
+                    Item {
+                        width: parent.width / 2
+                        height: parent.height
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            Image {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 13
+                                height: 13
+                                fillMode: Image.PreserveAspectFit
+                                source: Quickshell.iconPath("audio-volume-high", "audio-volume-high")
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Afspelen"
+                                color: root.tab === 0 ? Lib.Theme.text : Lib.Theme.textMuted
+                                font.pixelSize: 10
+                                font.bold: root.tab === 0
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.setTab(0)
+                        }
+                    }
+
+                    Item {
+                        width: parent.width / 2
+                        height: parent.height
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            Image {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 13
+                                height: 13
+                                fillMode: Image.PreserveAspectFit
+                                source: Quickshell.iconPath("audio-input-microphone", "audio-input-microphone")
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Opnemen"
+                                color: root.tab === 1 ? Lib.Theme.text : Lib.Theme.textMuted
+                                font.pixelSize: 10
+                                font.bold: root.tab === 1
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.setTab(1)
+                        }
+                    }
+                }
+            }
+
+            // ---- volume
+
             Text {
                 id: percentText
                 x: 18
-                y: 68
+                y: 104
                 text: root.muted ? "Gedempt" : root.percent + "%"
                 color: root.muted ? Lib.Theme.textMuted : Lib.Theme.text
-                font.pixelSize: 32
+                font.pixelSize: 30
                 font.bold: true
             }
 
@@ -369,9 +467,9 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 18
                 anchors.top: parent.top
-                anchors.topMargin: 70
+                anchors.topMargin: 110
                 width: 92
-                height: 32
+                height: 30
                 radius: 7
                 color: muteArea.containsMouse
                     ? Lib.Theme.alpha(Lib.Theme.text, 0.10)
@@ -387,12 +485,15 @@ Item {
 
                     Image {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 15
-                        height: 15
+                        width: 14
+                        height: 14
                         fillMode: Image.PreserveAspectFit
+                        opacity: root.muted ? 0.7 : 1
                         source: Quickshell.iconPath(
-                            root.muted ? "audio-volume-muted" : "audio-volume-high",
-                            root.muted ? "audio-volume-muted" : "audio-volume-high")
+                            root.recording
+                                ? "audio-input-microphone"
+                                : (root.muted ? "audio-volume-muted" : "audio-volume-high"),
+                            "audio-volume-high")
                     }
 
                     Text {
@@ -408,16 +509,16 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.toggleMute()
+                    onClicked: root.channel.toggleMute()
                 }
             }
 
             Item {
                 id: slider
                 x: 18
-                y: 122
+                y: 146
                 width: parent.width - 36
-                height: 28
+                height: 26
 
                 Rectangle {
                     id: track
@@ -447,7 +548,9 @@ Item {
                     width: 14
                     height: 14
                     radius: 7
-                    color: root.muted ? Lib.Theme.textMuted : Lib.Theme.lighten(Lib.Theme.accent, 0.3)
+                    color: root.muted
+                        ? Lib.Theme.textMuted
+                        : Lib.Theme.lighten(Lib.Theme.accent, 0.3)
                     border.width: 2
                     border.color: Lib.Theme.background
                 }
@@ -456,11 +559,11 @@ Item {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onPressed: function(mouse) {
-                        root.setVolume(mouse.x / width);
+                        root.channel.setVolume(mouse.x / width);
                     }
                     onPositionChanged: function(mouse) {
                         if (pressed)
-                            root.setVolume(mouse.x / width);
+                            root.channel.setVolume(mouse.x / width);
                     }
                 }
             }
@@ -483,16 +586,167 @@ Item {
                 font.pixelSize: 9
             }
 
+            // ---- apparaten
+
             Text {
-                anchors.left: parent.left
-                anchors.leftMargin: 18
+                id: deviceLabel
+                x: 18
+                y: 198
+                text: root.recording ? "MICROFOON" : "UITVOER"
+                color: Lib.Theme.textMuted
+                font.pixelSize: 9
+                font.letterSpacing: 1.2
+            }
+
+            Text {
                 anchors.right: parent.right
                 anchors.rightMargin: 18
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
-                text: "Scrollen op het icoon past het volume aan"
-                color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.75)
+                y: 197
+                text: root.devices.length
+                color: Lib.Theme.textMuted
                 font.pixelSize: 9
+            }
+
+            Item {
+                id: deviceListArea
+                x: 16
+                y: 218
+                width: parent.width - 32
+                height: parent.height - 218 - 38
+                clip: true
+
+                Flickable {
+                    anchors.fill: parent
+                    clip: true
+                    contentHeight: deviceColumn.height
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Column {
+                        id: deviceColumn
+                        width: parent.width
+                        spacing: 4
+
+                        Repeater {
+                            model: root.devices
+
+                            delegate: Rectangle {
+                                id: deviceRow
+                                required property var modelData
+
+                                readonly property var device: modelData
+                                readonly property bool current: root.isCurrentDevice(device)
+
+                                width: deviceColumn.width
+                                height: 35
+                                radius: 7
+                                color: deviceRow.current
+                                    ? Lib.Theme.alpha(Lib.Theme.accent, 0.20)
+                                    : (rowArea.containsMouse
+                                        ? Lib.Theme.alpha(Lib.Theme.text, 0.08)
+                                        : Lib.Theme.alpha(Lib.Theme.surfaceAlt, 0.55))
+                                border.width: deviceRow.current ? 1 : 0
+                                border.color: Lib.Theme.alpha(Lib.Theme.accent, 0.45)
+
+                                Image {
+                                    id: rowIcon
+                                    x: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 16
+                                    height: 16
+                                    fillMode: Image.PreserveAspectFit
+                                    source: Quickshell.iconPath(
+                                        deviceRow.device.isSink
+                                            ? "audio-speakers"
+                                            : "audio-input-microphone",
+                                        "audio-card")
+                                }
+
+                                Text {
+                                    id: rowName
+                                    anchors.left: rowIcon.right
+                                    anchors.leftMargin: 8
+                                    anchors.right: rowCheck.left
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    elide: Text.ElideRight
+                                    text: root.nodeLabel(deviceRow.device)
+                                    color: Lib.Theme.text
+                                    font.pixelSize: 10
+                                    font.bold: deviceRow.current
+                                }
+
+                                Text {
+                                    id: rowCheck
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: deviceRow.current ? "✓" : ""
+                                    color: Lib.Theme.accent
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
+
+                                MouseArea {
+                                    id: rowArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.selectDevice(deviceRow.device)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    width: parent.width - 20
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: root.devices.length === 0
+                    text: Pipewire.ready
+                        ? "Geen apparaten gevonden."
+                        : "PipeWire is nog niet klaar."
+                    color: Lib.Theme.textMuted
+                    font.pixelSize: 10
+                }
+            }
+
+            // ---- voettekst
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: footer.top
+                height: 1
+                color: Lib.Theme.border
+            }
+
+            Rectangle {
+                id: footer
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 34
+                color: "transparent"
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Klik een apparaat om het als standaard te kiezen"
+                    color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.75)
+                    font.pixelSize: 9
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.pipewireUsable ? "PipeWire" : "wpctl"
+                    color: Lib.Theme.alpha(Lib.Theme.textMuted, 0.75)
+                    font.pixelSize: 9
+                }
             }
         }
     }
