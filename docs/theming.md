@@ -201,6 +201,13 @@ en de Rofi-menu's gebruiken exact dezelfde waarden.
 `generated/simter.rasi` en werkt het thema zo nodig bij. Zie
 [`rofi.md`](rofi.md).
 
+**Rofi meldt "Toegang geweigerd" voor het thema.** Het generated-bestand is
+niet leesbaar, bijvoorbeeld door een eerdere run als root (mode 600).
+`simter-rofi` detecteert dat en genereert het opnieuw; `simter-theme` schrijft
+de bestanden nu met mode 644. Handmatig: verwijder
+`~/.config/rofi/generated/simter.rasi` en draai `simter-theme`. Zie ook
+[`rofi.md`](rofi.md).
+
 **Alles is donker, maar LXQt ziet er anders uit.** Dat is de bedoeling: de
 LXQt-paneel- en Qt-configuratie blijven ongemoeid. De gebruikersbrede
 GTK-CSS beïnvloedt alleen GTK-apps; Qt-apps in LXQt volgen het LXQt-thema.

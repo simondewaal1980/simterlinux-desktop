@@ -1211,3 +1211,18 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   bron werkten via `wpctl`, de popup toonde 4 uitvoer- en 3 invoerapparaten
   zonder QML-fouten en de oorspronkelijke standaardapparaten en volumes zijn
   daarna hersteld. README en `docs/architecture.md` zijn bijgewerkt.
+- 2026-12-05: Rofi kon het gegenereerde thema niet lezen (`Toegang
+  geweigerd`). Oorzaak: `config/{gtk-3.0,gtk-4.0,rofi}/generated/` bevatte
+  root:root-bestanden met mode 600, waarschijnlijk van een eerdere run als
+  root; dezelfde oorzaak gaf de GTK-waarschuwing over
+  `simterlinux.css`. De bestanden zijn verwijderd en als gebruiker opnieuw
+  gegenereerd. `scripts/simter-rofi` controleert nu op leesbaarheid in plaats
+  van alleen op een niet-lege file, zodat een onleesbaar thema automatisch
+  opnieuw wordt gemaakt. `scripts/simter-theme` en
+  `scripts/simter-wm-settings` zetten hun tijdelijke bestanden vóór
+  `os.replace` op mode 644, zodat een toekomstige root-run geen onleesbare
+  configs meer oplevert. Ook de root-owned `keybinds.lua` en `sxhkdrc` zijn
+  opnieuw gegenereerd. Getest: `rofi -dump-theme` en `simter-rofi apps`
+  werken zonder fouten; een opzettelijk op mode 000 gezette
+  `simter.rasi` werd door `simter-rofi` automatisch hersteld naar 644.
+  `docs/rofi.md` en `docs/theming.md` hebben een probleemoplossingsnotitie.

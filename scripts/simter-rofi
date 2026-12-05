@@ -107,9 +107,10 @@ ensure_theme() {
     script="$(theme_script)"
     [[ -n "$rasi" ]] || return 0
 
-    # Genereer opnieuw als het thema ontbreekt of ouder is dan het palet of
-    # dan simter-theme zelf (bijvoorbeeld na een update van de generator).
-    [[ -s "$rasi" ]] || need=1
+    # Genereer opnieuw als het thema ontbreekt, leeg of onleesbaar is, of
+    # ouder is dan het palet of dan simter-theme zelf (bijvoorbeeld na een
+    # update van de generator).
+    [[ -s "$rasi" && -r "$rasi" ]] || need=1
     if [[ -n "$script" && "$rasi" -ot "$script" ]]; then
         need=1
     fi

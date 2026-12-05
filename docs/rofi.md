@@ -157,6 +157,14 @@ ontbreekt of is ouder dan het palet. Draai `simter-theme` en open het menu
 opnieuw via `simter-rofi`. Controleer
 `~/.config/rofi/generated/simter.rasi`.
 
+**Rofi meldt "Toegang geweigerd" voor het thema.** Het bestand is dan niet
+leesbaar, bijvoorbeeld omdat het ooit als root is gegenereerd (mode 600).
+`simter-rofi` controleert de leesbaarheid en genereert het thema opnieuw;
+`simter-theme` schrijft generated-bestanden met mode 644. Handmatig herstellen
+kan met `rm ~/.config/rofi/generated/simter.rasi && simter-theme`. Is ook de
+map niet schrijfbaar, herstel dan eerst de eigenaar met
+`sudo chown -R "$USER:$USER" ~/.config/rofi/generated`.
+
 **Rofi start niet onder Hyprland.** Rofi 2.0 heeft layer-shell nodig;
 Hyprland ondersteunt dat. Controleer of de Debian-versie echt 2.0 of nieuwer
 is (`rofi -version`) en of `WAYLAND_DISPLAY` in de sessie staat. Op oudere
