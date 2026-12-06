@@ -32,6 +32,9 @@ fastfetch
 # Sneltoetsen: gdbus voor live LXQt-acties
 libglib2.0-bin
 
+# OBS-besturing via de lokale WebSocket-server (simter-obs-record)
+python3-websockets
+
 # Launchers en meldingen
 rofi
 libnotify-bin

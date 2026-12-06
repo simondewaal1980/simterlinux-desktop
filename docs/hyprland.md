@@ -211,6 +211,13 @@ herlaadt het script Hyprland met `hyprctl reload`.
 | Super + Shift + R | config herladen |
 | Print | schermafdruk naar klembord |
 | Super + Shift + S | gebied kiezen en naar klembord |
+| Super + F9 | OBS-opname starten/stoppen |
+| Super + F10 | OBS-opname pauzeren/hervatten |
+
+De OBS-toetsen gebruiken de lokale WebSocket-server van OBS. Zet die één
+keer aan via **Extra → WebSocket-serverinstellingen**; het wachtwoord leest
+`simter-obs-record` zelf uit de OBS-configuratie. De toetsen werken vanuit
+elke applicatie zolang OBS draait.
 
 Uitloggen, herstarten en afsluiten verlopen via het powermenu in de balk of
 `simter-rofi power`, met bevestiging. Er is bewust geen directe sneltoets

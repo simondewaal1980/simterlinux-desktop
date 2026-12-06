@@ -86,3 +86,9 @@ hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ to
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true, repeating = true })
 
 end
+
+-- OBS-opname. Bewust buiten de generated-lijst: de sneltoetseneditor schrijft
+-- generated/keybinds.lua opnieuw en mag deze toetsen niet laten verdwijnen.
+-- simter-obs-record praat met de lokale WebSocket-server van OBS.
+hl.bind("SUPER + F9", hl.dsp.exec_cmd("simter-obs-record toggle"))
+hl.bind("SUPER + F10", hl.dsp.exec_cmd("simter-obs-record pause"))

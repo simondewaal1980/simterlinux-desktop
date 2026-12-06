@@ -266,6 +266,7 @@ uninstall_fallback() {
         "$BIN_DIR/simter-rofi" \
         "$BIN_DIR/simter-update-check" \
         "$BIN_DIR/simter-vibetyper" \
+        "$BIN_DIR/simter-obs-record" \
         "$BIN_DIR/simter-bspwm-session" \
         "$BIN_DIR/simter-hyprland-session"; do
         remove_link "$target" || true

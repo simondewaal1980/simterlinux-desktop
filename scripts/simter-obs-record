@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""simter-obs-record — bedien OBS vanuit een globale Hyprland-sneltoets.
+
+De opname wordt gestart, gestopt, gepauzeerd of hervat via de ingebouwde
+WebSocket-server van OBS. Het adres en wachtwoord komen uit de
+obs-websocket-configuratie, zodat een wachtwoordwijziging in OBS geen
+aanpassing aan dit script vraagt.
+
+Gebruik:
+    simter-obs-record toggle   # start of stop de opname
+    simter-obs-record pause    # pauzeer of hervat de opname
+    simter-obs-record start
+    simter-obs-record stop
+    simter-obs-record status
+
+Omgevingsvariabelen:
+    SIMTER_OBS_WS_PORT      afwijkende WebSocket-poort
+    SIMTER_OBS_WS_PASSWORD  afwijkend wachtwoord
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+try:
+    from websockets.exceptions import WebSocketException
+    from websockets.sync.client import connect
+except ImportError as exc:  # pragma: no cover - alleen bij een kapotte installatie
+    print(
+        "simter-obs-record: python3-websockets ontbreekt. "
+        "Installeer het pakket python3-websockets.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1) from exc
+
+
+WS_CONFIGS = (
+    Path.home()
+    / ".var/app/com.obsproject.Studio/config/obs-studio/plugin_config/obs-websocket/config.json",
+    Path.home() / ".config/obs-studio/plugin_config/obs-websocket/config.json",
+)
+
+
+class ObsError(Exception):
+    """Fout die netjes als melding aan de gebruiker getoond kan worden."""
+
+
+def notify(body: str, *, quiet: bool = False, urgency: str = "normal") -> None:
+    if quiet:
+        return
+
+    try:
+        subprocess.run(
+            [
+                "notify-send",
+                "-a",
+                "OBS",
+                "-u",
+                urgency,
+                "-t",
+                "2000",
+                "OBS",
+                body,
+            ],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        print(f"OBS: {body}", file=sys.stderr)
+
+
+def websocket_settings() -> dict:
+    for path in WS_CONFIGS:
+        if not path.is_file():
+            continue
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ObsError(f"Kan de OBS WebSocket-configuratie niet lezen: {path}") from exc
+    return {}
+
+
+@contextmanager
+def obs_connection():
+    settings = websocket_settings()
+    port = int(os.environ.get("SIMTER_OBS_WS_PORT") or settings.get("server_port") or 4455)
+    password = (
+        os.environ.get("SIMTER_OBS_WS_PASSWORD")
+        if "SIMTER_OBS_WS_PASSWORD" in os.environ
+        else settings.get("server_password", "")
+    )
+
+    if settings and not settings.get("server_enabled", False):
+        raise ObsError(
+            "De WebSocket-server van OBS staat uit. "
+            "Zet hem aan via Extra → WebSocket-serverinstellingen."
+        )
+
+    try:
+        connection = connect(
+            f"ws://127.0.0.1:{port}",
+            open_timeout=3,
+            close_timeout=1,
+            proxy=None,
+        )
+    except TypeError:
+        # Oudere websockets-versies kennen de proxy-optie niet.
+        connection = connect(f"ws://127.0.0.1:{port}", open_timeout=3, close_timeout=1)
+
+    with connection as ws:
+        hello = json.loads(ws.recv(timeout=3))
+        if hello.get("op") != 0:
+            raise ObsError("Onverwacht antwoord van de OBS WebSocket-server.")
+
+        data = hello.get("d", {})
+        identify = {"rpcVersion": 1}
+        authentication = data.get("authentication")
+        if authentication:
+            if not password:
+                raise ObsError(
+                    "OBS vraagt om een WebSocket-wachtwoord, maar dat is niet gevonden."
+                )
+            secret = base64.b64encode(
+                hashlib.sha256(
+                    (str(password) + authentication["salt"]).encode("utf-8")
+                ).digest()
+            ).decode("ascii")
+            response = base64.b64encode(
+                hashlib.sha256(
+                    (secret + authentication["challenge"]).encode("utf-8")
+                ).digest()
+            ).decode("ascii")
+            identify["authentication"] = response
+
+        ws.send(json.dumps({"op": 1, "d": identify}))
+        reply = json.loads(ws.recv(timeout=3))
+        if reply.get("op") != 2:
+            message = reply.get("d", {}).get("error", "onbekende fout")
+            raise ObsError(f"OBS heeft de WebSocket-verbinding geweigerd: {message}")
+
+        yield ws
+
+
+def request(ws, request_type: str) -> dict:
+    request_id = uuid.uuid4().hex
+    ws.send(
+        json.dumps(
+            {
+                "op": 6,
+                "d": {
+                    "requestType": request_type,
+                    "requestId": request_id,
+                },
+            }
+        )
+    )
+
+    while True:
+        message = json.loads(ws.recv(timeout=5))
+        if message.get("op") != 7:
+            continue
+        data = message.get("d", {})
+        if data.get("requestId") != request_id:
+            continue
+
+        status = data.get("requestStatus", {})
+        if not status.get("result", False):
+            reason = status.get("comment") or f"foutcode {status.get('code', '?')}"
+            raise ObsError(f"OBS weigert {request_type}: {reason}")
+
+        return data.get("responseData") or {}
+
+
+def record_status(ws) -> tuple[bool, bool]:
+    data = request(ws, "GetRecordStatus")
+    return bool(data.get("outputActive")), bool(data.get("outputPaused"))
+
+
+def run_action(ws, action: str, *, quiet: bool) -> None:
+    active, paused = record_status(ws)
+
+    if action == "status":
+        if paused:
+            print("paused")
+        elif active:
+            print("recording")
+        else:
+            print("idle")
+        return
+
+    if action == "toggle":
+        if active:
+            request(ws, "StopRecord")
+            notify("Opname gestopt", quiet=quiet)
+        else:
+            request(ws, "StartRecord")
+            notify("Opname gestart", quiet=quiet)
+        return
+
+    if action == "pause":
+        if not active:
+            raise ObsError("OBS neemt op dit moment niet op.")
+        if paused:
+            request(ws, "ResumeRecord")
+            notify("Opname hervat", quiet=quiet)
+        else:
+            request(ws, "PauseRecord")
+            notify("Opname gepauzeerd", quiet=quiet)
+        return
+
+    if action == "start":
+        if active:
+            notify("Opname loopt al.", quiet=quiet)
+        else:
+            request(ws, "StartRecord")
+            notify("Opname gestart", quiet=quiet)
+        return
+
+    if action == "stop":
+        if not active:
+            notify("OBS neemt niet op.", quiet=quiet)
+        else:
+            request(ws, "StopRecord")
+            notify("Opname gestopt", quiet=quiet)
+        return
+
+    raise ObsError(f"Onbekende actie: {action}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Bedien de OBS-opname via de lokale WebSocket-server."
+    )
+    parser.add_argument(
+        "action",
+        nargs="?",
+        default="toggle",
+        choices=("toggle", "pause", "start", "stop", "status"),
+        help="actie die uitgevoerd moet worden (standaard: toggle)",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="geen desktopmeldingen tonen",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        with obs_connection() as ws:
+            run_action(ws, args.action, quiet=args.quiet)
+    except ObsError as exc:
+        print(f"simter-obs-record: {exc}", file=sys.stderr)
+        notify(str(exc), quiet=args.quiet, urgency="critical")
+        return 1
+    except (OSError, TimeoutError, ValueError, WebSocketException) as exc:
+        message = (
+            "Geen verbinding met OBS. Is OBS gestart en staat de "
+            "WebSocket-server aan?"
+        )
+        print(f"simter-obs-record: {message} ({exc})", file=sys.stderr)
+        notify(message, quiet=args.quiet, urgency="critical")
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

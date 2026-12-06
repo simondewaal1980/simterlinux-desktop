@@ -469,6 +469,7 @@ install_path "$ROOT/scripts/simter-theme"        "$BIN_DIR/simter-theme"
 install_path "$ROOT/scripts/simter-rofi"         "$BIN_DIR/simter-rofi"
 install_path "$ROOT/scripts/simter-update-check" "$BIN_DIR/simter-update-check"
 install_path "$ROOT/scripts/simter-vibetyper"    "$BIN_DIR/simter-vibetyper"
+install_path "$ROOT/scripts/simter-obs-record"   "$BIN_DIR/simter-obs-record"
 install_path "$CONFIG_HOME/bspwm/simterlinux-session" "$BIN_DIR/simter-bspwm-session"
 install_path "$CONFIG_HOME/hypr/simterlinux-session"  "$BIN_DIR/simter-hyprland-session"
 
