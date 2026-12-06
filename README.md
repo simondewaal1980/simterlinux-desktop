@@ -27,6 +27,7 @@ De projectdocumentatie staat in [`docs/`](docs/):
 | [`docs/bspwm.md`](docs/bspwm.md) | BSPWM-sessie, autostart en sneltoetsen |
 | [`docs/hyprland.md`](docs/hyprland.md) | Hyprland-config, NVIDIA en autostart |
 | [`docs/nvidia-status.md`](docs/nvidia-status.md) | NVIDIA 620, KMS en het zwarte-scherm-incident |
+| [`docs/Simterlinux-handleiding.pdf`](docs/Simterlinux-handleiding.pdf) | uitgebreide handleiding als PDF |
 | [`PROGRESS.md`](PROGRESS.md) | voortgang, keuzes en testverslagen |
 
 ## Vereisten
