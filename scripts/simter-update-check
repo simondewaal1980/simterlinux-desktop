@@ -1,24 +1,29 @@
 #!/usr/bin/env bash
-# simter-update-check — tel apt-updates voor de Simterlinux-balk.
+# simter-update-check — tel apt- en Flatpak-updates voor de Simterlinux-balk.
 #
-# Leest alleen de lokale apt-lijsten via een simulatie; er is geen root of
-# netwerk nodig. zonder recente `apt update` kan de teller 0 zijn.
+# Leest de lokale apt-lijsten via een simulatie en de lokale Flatpak-caches
+# (remote-ls --cached); er is geen root of netwerk nodig. Zonder recente
+# `apt update` of Flatpak-samenvatting kan de teller 0 zijn.
 #
 # Uitvoer (compact JSON op stdout):
 #   {
 #     "timestamp": 1764684000,
-#     "count": 3,
+#     "count": 4,
+#     "apt": 3,
+#     "flatpak": 1,
 #     "security": 1,
 #     "packages": [
-#       {"name": "alpha", "version": "1.1", "security": false},
-#       {"name": "beta",  "version": "2.1", "security": true}
+#       {"name": "alpha", "version": "1.1", "security": false, "source": "apt"},
+#       {"name": "beta",  "version": "2.1", "security": true,  "source": "apt"},
+#       {"name": "org.gnome.Calculator", "version": "49.2",
+#        "security": false, "source": "flatpak"}
 #     ],
 #     "error": null
 #   }
 #
-# Met --count: één regel "totaal security" (bijv. "3 1").
-# Bij een apt-fout blijft de uitvoer geldige JSON met "error" gevuld; het
-# script eindigt dan alsnog met 0, zodat de widget niet crasht.
+# Met --count: één regel "totaal security" (bijv. "4 1").
+# Bij een fout blijft de uitvoer geldige JSON met "error" gevuld; het script
+# eindigt dan alsnog met 0, zodat de widget niet crasht.
 #
 # Gebruik:
 #   scripts/simter-update-check
@@ -38,7 +43,7 @@ case "${1:-}" in
         MODE="count"
         ;;
     -h|--help)
-        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     *)
@@ -56,9 +61,17 @@ if ! apt-get -s upgrade >"$TMP" 2>/dev/null; then
     ERROR="apt-get simulatie mislukt"
 fi
 
-TOTAL=0
+APT_TOTAL=0
 SECURITY=0
 PACKAGES=""
+
+append_package() {
+    local name="$1" version="$2" security="$3" source="$4"
+    if [[ -n "$PACKAGES" ]]; then
+        PACKAGES+=", "
+    fi
+    PACKAGES+="{\"name\":\"$name\",\"version\":\"$version\",\"security\":$security,\"source\":\"$source\"}"
+}
 
 # Regels zien er zo uit:
 #   Inst naam [oude-versie] (nieuwe-versie Debian:unstable [amd64])
@@ -68,19 +81,56 @@ PACKAGES=""
 while IFS=$'\t' read -r NAME VERSION ORIGIN; do
     [[ -z "$NAME" ]] && continue
 
-    TOTAL=$((TOTAL + 1))
+    APT_TOTAL=$((APT_TOTAL + 1))
     IS_SECURITY=false
     if [[ "${ORIGIN,,}" == *security* ]]; then
         SECURITY=$((SECURITY + 1))
         IS_SECURITY=true
     fi
 
-    if [[ -n "$PACKAGES" ]]; then
-        PACKAGES+=", "
-    fi
-    PACKAGES+="{\"name\":\"$NAME\",\"version\":\"$VERSION\",\"security\":$IS_SECURITY}"
+    append_package "$NAME" "$VERSION" "$IS_SECURITY" "apt"
 done < <(sed -nE 's/^Inst ([^ ]+) (\[[^]]*\] )?\(([^ )]+) (.*)\)$/\1\t\3\t\4/p' "$TMP")
 
+# Flatpak: lees de lokale samenvattingen van zowel de gebruikers- als de
+# systeeminstallatie. --cached voorkomt netwerkverkeer; de lijst wordt
+# bijgewerkt zodra Flatpak zelf (bijv. via Bazaar of `flatpak update`) de
+# remote-samenvatting ophaalt. Dezelfde ref kan in beide installaties staan;
+# tel hem maar één keer.
+FLATPAK_TOTAL=0
+FLATPAK_ERROR=""
+FLATPAK_OK=0
+if command -v flatpak >/dev/null 2>&1; then
+    declare -A SEEN_REFS=()
+    for SCOPE in --user --system; do
+        if ! flatpak remote-ls --updates --cached "$SCOPE" \
+                --columns=ref,version >"$TMP" 2>/dev/null; then
+            FLATPAK_ERROR="Flatpak-updates konden niet worden gelezen"
+            continue
+        fi
+        FLATPAK_OK=1
+        while IFS=$'\t' read -r REF VERSION; do
+            [[ -z "$REF" ]] && continue
+            [[ -n "${SEEN_REFS[$REF]:-}" ]] && continue
+            SEEN_REFS[$REF]=1
+
+            # app/org.example.App/x86_64/stable -> org.example.App
+            NAME="${REF#*/}"
+            NAME="${NAME%%/*}"
+            # Runtimes hebben geen versiekolom; gebruik de branch als label.
+            [[ -z "$VERSION" ]] && VERSION="${REF##*/}"
+
+            FLATPAK_TOTAL=$((FLATPAK_TOTAL + 1))
+            append_package "$NAME" "$VERSION" false "flatpak"
+        done <"$TMP"
+    done
+    # Een ontbrekende systeem- of gebruikersinstallatie is geen fout zolang
+    # de andere installatie wel leesbaar was.
+    if [[ $FLATPAK_OK -eq 0 && -n "$FLATPAK_ERROR" ]]; then
+        ERROR="${ERROR:+$ERROR; }$FLATPAK_ERROR"
+    fi
+fi
+
+TOTAL=$((APT_TOTAL + FLATPAK_TOTAL))
 TIMESTAMP="$(date +%s)"
 
 if [[ "$MODE" == "count" ]]; then
@@ -89,9 +139,9 @@ if [[ "$MODE" == "count" ]]; then
 fi
 
 if [[ -n "$ERROR" ]]; then
-    printf '{"timestamp":%s,"count":%s,"security":%s,"packages":[%s],"error":"%s"}\n' \
-        "$TIMESTAMP" "$TOTAL" "$SECURITY" "$PACKAGES" "$ERROR"
+    printf '{"timestamp":%s,"count":%s,"apt":%s,"flatpak":%s,"security":%s,"packages":[%s],"error":"%s"}\n' \
+        "$TIMESTAMP" "$TOTAL" "$APT_TOTAL" "$FLATPAK_TOTAL" "$SECURITY" "$PACKAGES" "$ERROR"
 else
-    printf '{"timestamp":%s,"count":%s,"security":%s,"packages":[%s],"error":null}\n' \
-        "$TIMESTAMP" "$TOTAL" "$SECURITY" "$PACKAGES"
+    printf '{"timestamp":%s,"count":%s,"apt":%s,"flatpak":%s,"security":%s,"packages":[%s],"error":null}\n' \
+        "$TIMESTAMP" "$TOTAL" "$APT_TOTAL" "$FLATPAK_TOTAL" "$SECURITY" "$PACKAGES"
 fi

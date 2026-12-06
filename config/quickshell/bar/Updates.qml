@@ -1,15 +1,17 @@
-// Apt-updatetracker voor de balk.
+// Apt- en Flatpak-updatetracker voor de balk.
 //
 // Toont een icoon met het aantal beschikbare updates (en markeert
 // veiligheidsupdates). De telling komt uit scripts/simter-update-check, dat
-// alleen de lokale apt-lijsten simuleert: geen root, geen netwerk.
-// Standaard elke Config.updates.refreshMinutes (30) verversen.
+// de lokale apt-lijsten simuleert en de Flatpak-caches leest: geen root,
+// geen netwerk. Standaard elke Config.updates.refreshMinutes (30) verversen.
 //
-// De popup toont de pakketlijst. "Updaten" opent kitty met
+// De popup toont de pakketlijst met per regel de bron (apt of flatpak).
+// "Updaten" opent kitty met
 //   sudo apt update && sudo apt full-upgrade
-// en "Vernieuwen" leest de apt-lijsten opnieuw.
+// gevolgd door flatpak update voor de gebruikers- en systeeminstallatie.
+// "Vernieuwen" leest de lokale lijsten opnieuw.
 //
-// Zonder apt-lijsten of bij een fout blijft de widget bruikbaar: de laatste
+// Zonder lijsten of bij een fout blijft de widget bruikbaar: de laatste
 // telling blijft staan, met een foutmelding in de popup.
 
 import QtQuick
@@ -31,6 +33,10 @@ Item {
         ? report.packages : []
     readonly property int count: report && report.count !== undefined
         ? Number(report.count) : root.packages.length
+    readonly property int aptCount: report && report.apt !== undefined
+        ? Number(report.apt) : Math.max(0, root.count - root.flatpakCount)
+    readonly property int flatpakCount: report && report.flatpak !== undefined
+        ? Number(report.flatpak) : 0
     readonly property int security: report && report.security !== undefined
         ? Number(report.security) : 0
     readonly property bool hasReport: report !== null
@@ -95,18 +101,28 @@ Item {
             ? new Date(Number(parsed.timestamp) * 1000)
             : new Date();
 
-        console.info("Simterlinux updates: " + root.count + " update(s), "
+        console.info("Simterlinux updates: " + root.count + " update(s) ("
+            + root.aptCount + " apt, " + root.flatpakCount + " flatpak), "
             + root.security + " security"
             + (root.error.length > 0 ? " (" + root.error + ")" : ""));
     }
 
     function openUpdater() {
         // Kitty voert het programma na de opties direct uit; bash -c houdt
-        // de update-opdracht en de afsluitprompt bij elkaar.
+        // de update-opdrachten en de afsluitprompt bij elkaar. Flatpak kent
+        // geen systeembrede + gebruikersupdate in één aanroep: daarom eerst
+        // de gebruikersinstallatie en daarna expliciet de systeeminstallatie.
+        // Na afloop vraagt de IPC-oproep de balk om opnieuw te tellen.
         Quickshell.execDetached([
             "kitty", "--title", "Simter Linux — updates",
             "bash", "-c",
             "sudo apt update && sudo apt full-upgrade; echo; "
+                + "if command -v flatpak >/dev/null 2>&1; then "
+                + "flatpak update --user -y --noninteractive; "
+                + "sudo flatpak update --system -y --noninteractive; "
+                + "fi; "
+                + "quickshell ipc -c simter-bar call simter refreshUpdates "
+                + ">/dev/null 2>&1 || true; echo; "
                 + "read -r -p \"Druk op Enter om te sluiten…\""
         ]);
         popup.close();
@@ -243,7 +259,7 @@ Item {
                     anchors.leftMargin: 11
                     anchors.top: parent.top
                     anchors.topMargin: 30
-                    text: "apt · Debian sid"
+                    text: "apt + flatpak · Debian sid"
                     color: Lib.Theme.textMuted
                     font.pixelSize: 10
                 }
@@ -336,9 +352,21 @@ Item {
                             return root.error;
                         if (!root.hasReport)
                             return root.statusText;
-                        if (root.security > 0)
-                            return root.security + " security-update"
+
+                        const sources = [];
+                        if (root.aptCount > 0)
+                            sources.push(root.aptCount + " apt");
+                        if (root.flatpakCount > 0)
+                            sources.push(root.flatpakCount + " flatpak");
+                        if (root.security > 0) {
+                            const security = root.security + " security-update"
                                 + (root.security === 1 ? "" : "s");
+                            return sources.length > 0
+                                ? security + " · " + sources.join(" · ")
+                                : security;
+                        }
+                        if (root.count > 0)
+                            return sources.join(" · ");
                         return "Geen security-updates";
                     }
                     color: root.error.length > 0
@@ -424,7 +452,7 @@ Item {
                                 Text {
                                     anchors.left: parent.left
                                     anchors.leftMargin: 20
-                                    anchors.right: versionText.left
+                                    anchors.right: metaRow.left
                                     anchors.rightMargin: 10
                                     anchors.verticalCenter: parent.verticalCenter
                                     elide: Text.ElideRight
@@ -434,14 +462,36 @@ Item {
                                     font.pixelSize: 11
                                 }
 
-                                Text {
-                                    id: versionText
+                                Row {
+                                    id: metaRow
                                     anchors.right: parent.right
                                     anchors.rightMargin: 10
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.version
-                                    color: Lib.Theme.textMuted
-                                    font.pixelSize: 10
+                                    spacing: 8
+
+                                    Rectangle {
+                                        visible: modelData.source === "flatpak"
+                                        width: sourceLabel.implicitWidth + 8
+                                        height: 14
+                                        radius: 3
+                                        color: Lib.Theme.alpha(Lib.Theme.accent, 0.18)
+
+                                        Text {
+                                            id: sourceLabel
+                                            anchors.centerIn: parent
+                                            text: "FLATPAK"
+                                            color: Lib.Theme.accent
+                                            font.pixelSize: 7
+                                            font.bold: true
+                                            font.letterSpacing: 0.5
+                                        }
+                                    }
+
+                                    Text {
+                                        text: modelData.version
+                                        color: Lib.Theme.textMuted
+                                        font.pixelSize: 10
+                                    }
                                 }
 
                                 MouseArea {

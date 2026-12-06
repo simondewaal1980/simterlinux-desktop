@@ -84,7 +84,7 @@ binnen de config-root, zowel bij `-p config/quickshell/bar` als bij
 | `bar/Workspaces.qml` | Tien werkbladen; gebruikt de actieve backend. |
 | `bar/Tray.qml` | System tray via SNI (`Quickshell.Services.SystemTray`), met activeren, menu en scrollen. |
 | `bar/Weather.qml` | Compact weer voor Eindhoven; Open-Meteo met cache. |
-| `bar/Updates.qml` | Aantal apt-updates en security-updates; popup met pakketlijst. |
+| `bar/Updates.qml` | Aantal apt- en Flatpak-updates plus security-updates; popup met pakketlijst en bron per regel. |
 | `bar/Volume.qml` | Volume, mute en apparaatkeuze voor afspelen en opnemen via `Quickshell.Services.Pipewire`, fallback `wpctl`. |
 | `bar/Network.qml` | Netwerkstatus via `Quickshell.Networking`, fallback `nmcli`/`ip`. |
 | `bar/PowerMenu.qml` | Popup met lock/suspend/logout/reboot/shutdown, met bevestiging. |
@@ -267,7 +267,7 @@ schrijver; ontbrekende sleutels krijgen de hieronder genoemde default.
 | `bar` | `position`, `floating`, `height`, `margin`, `opacity`, `widgets` | Plaatsing, zwevend uiterlijk, afmetingen en zichtbaarheid per widget. |
 | `wm` | `gapsIn`, `gapsOut`, `borderWidth`, `rounding`, `hyprland` | Gedeelde vensteropmaak voor BSPWM en Hyprland; `hyprland` bevat de optionele vaste monitorregel (`output`, `mode`, `position`, `scale`). |
 | `weather` | `latitude`, `longitude`, `timezone`, `refreshMinutes` | Open-Meteo-locatie en verversingsinterval. |
-| `updates` | `refreshMinutes` | Interval voor de apt-telling. |
+| `updates` | `refreshMinutes` | Interval voor de apt- en Flatpak-telling. |
 
 Het tabblad **Sneltoetsen** bewerkt de keybindings los van `settings.json`:
 de beheerliste staat in `~/.config/simterlinux/keybinds.json` en wordt

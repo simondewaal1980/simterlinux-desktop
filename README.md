@@ -136,7 +136,7 @@ De balk staat standaard **bovenaan**, zwevend, 34 px hoog met 8 px marge en
 | Werkbladen | klik op een nummer om te wisselen; actief werkblad is gemarkeerd |
 | Klok | tijd en datum |
 | Weer | klik voor details; Eindhoven via Open-Meteo, verversing elke 15 minuten |
-| Updates | klik voor de apt-teller en pakketlijst; verversknop en kitty-updater |
+| Updates | klik voor apt- en Flatpak-teller plus pakketlijst; verversknop en kitty-updater |
 | Volume | klik voor volume, mute en apparaatkeuze (afspelen/opnemen); scrollen past het uitvoervolume aan |
 | Netwerk | klik voor verbinding, interface en adres |
 | Systeemvak | SNI-iconen; klik om te activeren, rechtsklik voor het menu |
@@ -302,7 +302,7 @@ bevestiging; er is geen destructieve sneltoets.
 | `config/gtk-3.0`, `config/gtk-4.0` | basis en generated donker GTK-thema |
 | `config/rofi` | Rofi-config, menu-item en generated thema |
 | `scripts/set-wallpaper` | wallpaper kiezen en toepassen |
-| `scripts/simter-update-check` | apt-updates als JSON |
+| `scripts/simter-update-check` | apt- en Flatpak-updates als JSON |
 | `scripts/simter-wm-settings` | WM-instellingen genereren en live toepassen |
 | `scripts/simter-keybinds` | sneltoetsen beheren, genereren en live herladen |
 | `scripts/simter-theme` | GTK3/GTK4- en Rofi-thema uit `palette.json` genereren |
@@ -399,8 +399,10 @@ LXQt-sessie. Een menu werkt alleen als de app een DBusMenu implementeert.
 **Popups sluiten niet met Escape.** Op X11 hangt dat af van de focus die de
 windowmanager geeft. Gebruik de ✕ of klik op het balkicoon; dat werkt altijd.
 
-**Updates blijven op 0.** De teller leest de apt-lijsten. Draai `apt update`
-of gebruik de verversknop in de update-popup.
+**Updates blijven op 0.** De teller leest de lokale apt-lijsten en de
+Flatpak-caches. Draai `apt update`, laat Bazaar of `flatpak update` de
+Flatpak-samenvattingen verversen, of gebruik de verversknop in de
+update-popup.
 
 **Weer toont “Offline” of `--°`.** Open-Meteo is niet bereikbaar; de widget
 gebruikt `~/.cache/simterlinux/weather.json` en probeert het later opnieuw.

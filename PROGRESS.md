@@ -1226,3 +1226,17 @@ Stop na de verificatie, commit en werk PROGRESS.md bij.
   werken zonder fouten; een opzettelijk op mode 000 gezette
   `simter.rasi` werd door `simter-rofi` automatisch hersteld naar 644.
   `docs/rofi.md` en `docs/theming.md` hebben een probleemoplossingsnotitie.
+- 2026-12-06: de updateteller in de balk telt nu ook Flatpak-updates.
+  `scripts/simter-update-check` leest met
+  `flatpak remote-ls --updates --cached` zowel de gebruikers- als de
+  systeeminstallatie (geen root of netwerk), dedupliceert refs en neemt per
+  pakket een `source` (`apt` of `flatpak`) op; de JSON kreeg daarnaast de
+  velden `apt` en `flatpak`. `bar/Updates.qml` toont de bron in de popup,
+  vermeldt de verdeling in de samenvatting en start bij “Updaten” naast
+  `apt update && apt full-upgrade` ook `flatpak update --user` en
+  `sudo flatpak update --system`. `bar/Bar.qml` meldt beide tellingen via
+  `updatesInfo`. Getest met de echte lijsten (0/0, geldige JSON) en met
+  nep-`apt-get`/`flatpak` (2 apt + 3 Flatpak, security 1, dedupe en
+  runtime-versiefallback), plus een Quickshell-testinstantie met
+  `SIMTER_TEST=1` en een nep-updatescript (3 updates, geen QML-fouten).
+  README en `docs/architecture.md` zijn bijgewerkt.

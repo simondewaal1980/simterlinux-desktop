@@ -297,6 +297,8 @@ PanelWindow {
         const info = JSON.stringify({
             hasReport: updates.hasReport,
             count: updates.count,
+            apt: updates.aptCount,
+            flatpak: updates.flatpakCount,
             security: updates.security,
             packages: updates.packages.length,
             loading: updates.loading,
