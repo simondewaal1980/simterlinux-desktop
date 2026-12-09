@@ -53,6 +53,22 @@ if [ -z "${QT_STYLE_OVERRIDE:-}" ]; then
     export QT_STYLE_OVERRIDE=Fusion
 fi
 
+# D-Bus- en systemd-geactiveerde processen (zoals xdg-desktop-portal-gtk)
+# erven de schaal- en toolkitvariabelen hierboven niet automatisch. Zonder
+# deze import opent bijvoorbeeld de ISO-kiezer van vm-maken op 100% en zijn
+# de lettertypen veel te klein. Een al actieve GTK-portal herstarten we zodat
+# hij de nieuwe omgeving meteen gebruikt.
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd \
+        QT_SCALE_FACTOR QT_AUTO_SCREEN_SCALE_FACTOR GDK_SCALE GDK_DPI_SCALE \
+        GTK_THEME QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE \
+        >/dev/null 2>&1 || true
+fi
+if command -v systemctl >/dev/null 2>&1 \
+        && systemctl --user is-active --quiet xdg-desktop-portal-gtk.service 2>/dev/null; then
+    systemctl --user restart xdg-desktop-portal-gtk.service >/dev/null 2>&1 || true
+fi
+
 # ---------------------------------------------------------------- defaults
 
 SIMTER_GAPS_IN=${SIMTER_GAPS_IN:-5}

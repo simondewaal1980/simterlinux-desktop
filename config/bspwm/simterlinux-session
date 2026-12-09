@@ -34,9 +34,10 @@ export QT_AUTO_SCREEN_SCALE_FACTOR=0
 export GDK_SCALE="$gdk_scale"
 export GDK_DPI_SCALE="$gdk_dpi"
 
-# Hetzelfde donkere GTK/Qt-thema als in bspwmrc. Hier gezet zodat ook
-# processen die niet rechtstreeks door bspwmrc worden gestart (bijvoorbeeld
-# via systemd-user of DBus-activatie) de juiste toolkitkeuze erven.
+# Hetzelfde donkere GTK/Qt-thema als in bspwmrc. Let op: exporteren alleen
+# bereikt processen die via systemd-user of DBus-activatie starten niet;
+# bspwmrc geeft deze variabelen daarom met dbus-update-activation-environment
+# door aan de activatieomgeving.
 export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
 export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"
 export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
