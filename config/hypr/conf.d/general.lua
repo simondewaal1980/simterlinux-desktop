@@ -64,6 +64,15 @@ hl.config({
         allow_workspace_cycles = true,
     },
 
+    -- Hyprland 0.57 schakelt standaard automatisch naar HDR (10-bit/wide
+    -- gamut) zodra een fullscreen-app zoals een browservideo HDR-content
+    -- meldt. De iiyama PL3294UH ondersteunt die kleurmodus niet en verliest
+    -- dan het beeld. Auto-HDR uitzetten houdt de monitor op de werkende
+    -- sRGB/8-bit-modus; de app wordt gewoon naar SDR getonemapt.
+    render = {
+        cm_auto_hdr = 0,
+    },
+
     xwayland = {
         enabled = true,
     },

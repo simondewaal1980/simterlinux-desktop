@@ -113,6 +113,36 @@ schaalt al op 150% en dubbele scaling maakt apps veel te groot.
 GTK- en Qt-apps hetzelfde gegenereerde donkere thema als de balk; zie
 [`theming.md`](theming.md).
 
+## Kleurdiepte bij fullscreen video
+
+Hyprland 0.57 heeft `render:cm_auto_hdr = 1` als standaard: een
+fullscreen-app die HDR-content meldt (bijvoorbeeld een video in Chrome)
+laat de compositor de monitor automatisch naar HDR/10-bit (wide gamut)
+omschakelen. De iiyama PL3294UH ondersteunt die kleurmodus niet en valt
+daarom weg of toont een onbruikbaar beeld.
+
+`conf.d/general.lua` zet daarom `render.cm_auto_hdr = 0`:
+
+```lua
+hl.config({
+    render = {
+        cm_auto_hdr = 0,
+    },
+})
+```
+
+De monitor blijft daardoor in de werkende sRGB/8-bit-modus
+(`currentFormat: XRGB8888`); HDR-video wordt door Hyprland naar SDR
+getonemapt. Controleer in de sessie met:
+
+```sh
+hyprctl getoption render:cm_auto_hdr     # int: 0
+hyprctl monitors | grep currentFormat    # XRGB8888
+```
+
+Wil je later een monitor gebruiken die HDR wél echt ondersteunt, zet de
+optie dan terug op `1` (of `2` voor `hdredid`).
+
 ## NVIDIA-vereisten
 
 De config is afgestemd op driver **620.70.10** en de eerder herstelde
